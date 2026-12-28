@@ -52,6 +52,8 @@ docker compose ps
 
 # 3. 完了メッセージと次の操作（選択範囲）を表示
 
+> 完了メッセージ
+
 ```text
 Installation complete.
 
@@ -75,3 +77,13 @@ Next:
   3. Add the keys to Open WebUI > Functions using host http://langfuse-web:3000.
   4. For OpenCode, rerun with --public-key and --secret-key, or edit:
   ```
+
+- Open:
+  - Langfuse:    http://localhost:3000
+  - Open WebUI:  http://localhost:8080
+  - Ollama API:  http://localhost:11434
+
+- Open: ※PC_NAME: B760-PRO-RS
+  - Langfuse:    http://B760-PRO-RS:3000
+  - Open WebUI:  http://B760-PRO-RS:8080
+  - Ollama API:  http://B760-PRO-RS:11434
