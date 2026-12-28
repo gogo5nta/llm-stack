@@ -12,6 +12,7 @@ MODEL="qwen3.5"
 PUBLIC_KEY=""
 SECRET_KEY=""
 FORCE=false
+SHOW_INFO=false
 
 # ヘルプメッセージを表示する
 usage() {
@@ -23,7 +24,36 @@ Options:
   --public-key <key>      Langfuse public key
   --secret-key <key>      Langfuse secret key
   --force                 Overwrite generated .env and OpenCode config files
+  --info, --show          Display installation endpoints and volume information
   -h, --help              Show this help
+EOF
+}
+
+# 完了メッセージと次の操作（選択範囲）を表示する
+show_summary() {
+  cat <<EOF
+
+Installation complete.
+
+Open:
+  Langfuse:    http://localhost:3000
+  Open WebUI:  http://localhost:8080
+  Ollama API:  http://localhost:11434
+
+Docker volumes:
+  ollama_data     -> /root/.ollama
+  open_webui_data -> /app/backend/data
+  postgres_data   -> /var/lib/postgresql/data
+  clickhouse_data -> /var/lib/clickhouse
+  clickhouse_logs -> /var/log/clickhouse-server
+  minio_data      -> /data/minio
+
+Next:
+  1. Create the Langfuse account and project.
+  2. Issue public and secret API keys.
+  3. Add the keys to Open WebUI > Functions using host http://langfuse-web:3000.
+  4. For OpenCode, rerun with --public-key and --secret-key, or edit:
+     ${LANGFUSE_CONFIG}
 EOF
 }
 
@@ -51,6 +81,11 @@ while (($#)); do
     --force)
       # 既存の生成済みファイルも上書きする
       FORCE=true
+      shift
+      ;;
+    --info|--show)
+      # 選択範囲やエンドポイント情報を再表示する
+      SHOW_INFO=true
       shift
       ;;
     -h|--help)
@@ -370,6 +405,14 @@ Open:
   Langfuse:    http://localhost:3000
   Open WebUI:  http://localhost:8080
   Ollama API:  http://localhost:11434
+
+Docker volumes:
+  ollama_data     -> /root/.ollama
+  open_webui_data -> /app/backend/data
+  postgres_data   -> /var/lib/postgresql/data
+  clickhouse_data -> /var/lib/clickhouse
+  clickhouse_logs -> /var/log/clickhouse-server
+  minio_data      -> /data/minio
 
 Next:
   1. Create the Langfuse account and project.
