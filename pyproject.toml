@@ -1,0 +1,14 @@
+﻿[project]
+name = "llm-stack"
+version = "0.0.1"
+description = "Ollama + OpenCode + Open WebUI + Langfuse 連携構築"
+readme = "README.md"
+requires-python = ">=3.14"
+
+# 依存関係
+dependencies = [
+    # uv syncで、仮想環境とproject.tomlの依存関係を同期するために必要なライブラリ
+    "beautifulsoup4>=4.12.0",
+    # .envの自動読み込みに必要なライブラリ
+    "python-dotenv>=1.2.2",
+]
