@@ -31,6 +31,8 @@ bash ./install.sh --info
 
 `docker-compose.yml` があるリポジトリのルートで実行します。PC再起動後にサービスを起動する場合は、次のコマンドを実行します。
 
+[参考_261228_docker_compose_basic_guide.md](./docs/261228/261228_docker_compose_basic_guide.md)
+
 ```bash
 cd /path/to/llm-stack
 docker compose up -d
@@ -47,3 +49,29 @@ docker compose ps
 | `docker compose down` | コンテナとネットワークを削除します。名前付きvolumeのデータは保持します。 |
 
 `docker compose down -v` は名前付きvolumeも削除し、Ollamaのモデルや各サービスの保存データを失うため、通常は実行しないでください。
+
+# 3. 完了メッセージと次の操作（選択範囲）を表示
+
+```text
+Installation complete.
+
+Open:
+  Langfuse:    http://localhost:3000
+  Open WebUI:  http://localhost:8080
+  Ollama API:  http://localhost:11434
+
+Docker volumes:
+  ollama_data     -> /root/.ollama
+  open_webui_data -> /app/backend/data
+  postgres_data   -> /var/lib/postgresql/data
+  clickhouse_data -> /var/lib/clickhouse
+  clickhouse_logs -> /var/log/clickhouse-server
+  rustfs_data     -> /data
+  rustfs_logs     -> /logs
+
+Next:
+  1. Create the Langfuse account and project.
+  2. Issue public and secret API keys.
+  3. Add the keys to Open WebUI > Functions using host http://langfuse-web:3000.
+  4. For OpenCode, rerun with --public-key and --secret-key, or edit:
+  ```
