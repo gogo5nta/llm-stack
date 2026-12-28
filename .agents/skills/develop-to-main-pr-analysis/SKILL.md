@@ -1,15 +1,16 @@
 ---
 name: develop-to-main-pr-analysis
-description: Read-only subtask for GitHub Copilot: analyze a confirmed repository's develop-to-main changes and return evidence plus a pull request title and description proposal.
+description: Read-only subtask for GitHub Copilot or Codex: analyze a confirmed repository's develop-to-main changes and return evidence plus a pull request title and description proposal.
 ---
 
 # develop から main への差分分析（サブ担当）
 
-このスキルは GitHub Copilot から依頼される読み取り専用の分析サブタスクです。リポジトリやブランチの情報を調べ、差分の要約と Pull Request のタイトル・説明案を Copilot に返します。Pull Request の作成やリポジトリへの書き込みはしません。
+このスキルは GitHub Copilot または Codex から実行できる読み取り専用の分析サブタスクです。リポジトリやブランチの情報を調べ、差分の要約と Pull Request のタイトル・説明案を主担当へ返します。Codex CLI がない環境でも、Copilot が直接このスキルの手順を実行して結果を返せます。Pull Request の作成やリポジトリへの書き込みはしません。
 
 ## 手順
 
 1. Copilot がユーザーに確認した `owner/repository`、remote、`develop` → `main` の組み合わせを受け取ります。確認情報がない、またはローカルの Git root / remote と一致しない場合は分析を進めず、不一致を報告します。
+   Copilot の CLI/エージェント連携または Codex CLI から直接起動された場合も、同じ確認情報を必須の入力として扱います。
 2. Git root、remote URL、利用可能な `develop` / `main` および remote-tracking refs を読み取り専用で確認します。ネットワークからの fetch、checkout、ファイル変更、push は行いません。
 3. 利用可能な場合は `origin/develop` と `origin/main` の差分を調べ、関連コミットと変更ファイルを確認します。参照情報が古い、またはブランチが見つからない場合は、その制約を明記して結論を保留します。差分がない場合も明記します。
 4. 変更内容に基づいてタイトル案と説明案を作り、テスト状況や事実関係を推測で補いません。
