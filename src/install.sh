@@ -1,4 +1,6 @@
 #!/bin/bash
+# update 2026.12.28 15:05JST
+# version 0.2.0
 
 # エラー発生時に安全にスクリプトを停止する
 set -Eeuo pipefail
@@ -6,6 +8,9 @@ set -Eeuo pipefail
 # スクリプトとプロジェクトのディレクトリを取得する
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+OPENCODE_DIR="${HOME}/.config/opencode"
+OPENCODE_CONFIG="${OPENCODE_DIR}/opencode.json"
+LANGFUSE_CONFIG="${OPENCODE_DIR}/opencode-langfuse.json"
 
 # デフォルト設定とコマンドライン引数を保持する
 MODEL="qwen3.5"
@@ -46,7 +51,8 @@ Docker volumes:
   postgres_data   -> /var/lib/postgresql/data
   clickhouse_data -> /var/lib/clickhouse
   clickhouse_logs -> /var/log/clickhouse-server
-  minio_data      -> /data/minio
+  rustfs_data     -> /data
+  rustfs_logs     -> /logs
 
 Next:
   1. Create the Langfuse account and project.
@@ -108,6 +114,12 @@ if [[ -n "$PUBLIC_KEY" || -n "$SECRET_KEY" ]]; then
     echo "Error: --public-key and --secret-key must be specified together" >&2
     exit 2
   fi
+fi
+
+# --info/--show は Docker や OpenSSL がなくても情報を再表示できる
+if [[ "$SHOW_INFO" == true ]]; then
+  show_summary
+  exit 0
 fi
 
 # Dockerが利用可能か確認する
@@ -223,7 +235,7 @@ services:
       LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
       LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
       LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
-      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://rustfs:9000
       LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -233,7 +245,7 @@ services:
         condition: service_healthy
       clickhouse:
         condition: service_healthy
-      minio:
+      rustfs:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -249,7 +261,7 @@ services:
         condition: service_healthy
       clickhouse:
         condition: service_healthy
-      minio:
+      rustfs:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -281,26 +293,53 @@ services:
       - clickhouse_data:/var/lib/clickhouse
       - clickhouse_logs:/var/log/clickhouse-server
     healthcheck:
-      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
       interval: 5s
       timeout: 5s
       retries: 10
 
-  minio:
-    image: docker.io/minio/minio:latest
+  rustfs:
+    image: rustfs/rustfs:latest
     restart: unless-stopped
-    entrypoint: sh
-    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    depends_on:
+      rustfs-volume-permission-helper:
+        condition: service_completed_successfully
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      RUSTFS_OBS_LOGGER_LEVEL: error
+      RUSTFS_OBS_LOG_DIRECTORY: /logs
+      RUSTFS_BOOTSTRAP_ENDPOINT: http://rustfs:9000
     volumes:
-      - minio_data:/data
+      - rustfs_data:/data
+      - rustfs_logs:/logs
+      - ./rustfs-bootstrap/buckets.json:/etc/rustfs/bootstrap/buckets.json:ro
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 1s
-      timeout: 5s
-      retries: 5
+      test: ["CMD-SHELL", "curl --fail --silent http://localhost:9000/health/ready >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  rustfs-volume-permission-helper:
+    image: alpine:3.24
+    network_mode: none
+    volumes:
+      - rustfs_data:/data
+      - rustfs_logs:/logs
+    command: >
+      sh -ec '
+        for dir in /data /logs; do
+          if [ "$$(stat -c %u:%g "$$dir")" != "10001:10001" ]; then
+            chown -R 10001:10001 "$$dir"
+          fi
+        done
+      '
+    restart: "no"
 
   redis:
     image: docker.io/redis:7
@@ -318,7 +357,8 @@ volumes:
   postgres_data:
   clickhouse_data:
   clickhouse_logs:
-  minio_data:
+  rustfs_data:
+  rustfs_logs:
 EOF
   echo "Created ${COMPOSE_FILE}"
 else
@@ -345,11 +385,6 @@ fi
 # 指定したOllamaモデルをコンテナ内で取得する
 echo "Pulling Ollama model: ${MODEL}"
 docker exec ollama ollama pull "$MODEL"
-
-# OpenCode設定ファイルの保存先を設定する
-OPENCODE_DIR="${HOME}/.config/opencode"
-OPENCODE_CONFIG="${OPENCODE_DIR}/opencode.json"
-LANGFUSE_CONFIG="${OPENCODE_DIR}/opencode-langfuse.json"
 
 # OpenCode本体のプロバイダー設定を作成する
 if [[ ! -f "$OPENCODE_CONFIG" || "$FORCE" == true ]]; then
@@ -397,28 +432,23 @@ EOF
 fi
 
 # 完了メッセージと次の操作を表示する
-cat <<EOF
+show_summary
 
-Installation complete.
 
-Open:
-  Langfuse:    http://localhost:3000
-  Open WebUI:  http://localhost:8080
-  Ollama API:  http://localhost:11434
-
-Docker volumes:
-  ollama_data     -> /root/.ollama
-  open_webui_data -> /app/backend/data
-  postgres_data   -> /var/lib/postgresql/data
-  clickhouse_data -> /var/lib/clickhouse
-  clickhouse_logs -> /var/log/clickhouse-server
-  minio_data      -> /data/minio
-
-Next:
-  1. Create the Langfuse account and project.
-  2. Issue public and secret API keys.
-  3. Add the keys to Open WebUI > Functions using host http://langfuse-web:3000.
-  4. For OpenCode, rerun with --public-key and --secret-key, or edit:
-     ${LANGFUSE_CONFIG}
-EOF
-
+# --- 更新歴 ---
+# [0.0.2] 2026-12-28:
+# - 情報再表示: インストール後に接続先やvolume一覧を確認したい要望に対応。
+#   --info/--showを追加し、DockerやOpenSSLの有無を検査する前に概要を表示して終了する。
+#
+# - オブジェクトストレージ: docker.io/minio/minio:latestの取得が
+#   「pull access denied / repository does not exist」で失敗。認証の問題ではなく、
+#   MinIOの公開イメージを取得できないため、S3互換のrustfs/rustfs:latestへ変更した。
+#   Langfuseの接続先と資格情報をRustFS用に設定し、起動時にlangfuseバケットを作成する。
+#   RustFSの実行ユーザー(10001:10001)がvolumeへ書き込めるよう、権限調整用サービスを追加。
+#   既存のminio_dataは削除せず、新しいrustfs_data/rustfs_logsを使う。
+#
+# - ClickHouse起動判定: 文字列形式のwgetヘルスチェックがシェル起動を要求したが、
+#   ClickHouseコンテナに/bin/shがなく、OCI runtimeの「stat /bin/sh: no such file or directory」
+#   で失敗。その結果clickhouseがunhealthyとなり、Langfuseの依存サービスも起動できなかった。
+#   シェルを介さないexec形式のclickhouse-client --query "SELECT 1"に変更し、
+#   実行中コンテナでクエリ成功を確認した。
