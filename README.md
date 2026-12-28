@@ -1,7 +1,7 @@
 # llm-stack
 Ollama + OpenCode + Open WebUI + Langfuse 連携構築
 
-**version:** 0.0.2
+**version:** 0.1.0
 
 ---
 
@@ -59,7 +59,7 @@ Installation complete.
 
 Open:
   Langfuse:    http://localhost:3000
-  Open WebUI:  http://localhost:8080
+  Open WebUI:  http://localhost:8081
   Ollama API:  http://localhost:11434
 
 Docker volumes:
@@ -80,10 +80,10 @@ Next:
 
 - Open:
   - Langfuse:    http://localhost:3000
-  - Open WebUI:  http://localhost:8080
+  - Open WebUI:  http://localhost:8081
   - Ollama API:  http://localhost:11434
 
 - Open: ※PC_NAME: B760-PRO-RS
   - Langfuse:    http://B760-PRO-RS:3000
-  - Open WebUI:  http://B760-PRO-RS:8080
+  - Open WebUI:  http://B760-PRO-RS:8081
   - Ollama API:  http://B760-PRO-RS:11434

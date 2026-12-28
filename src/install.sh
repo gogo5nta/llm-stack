@@ -42,7 +42,7 @@ Installation complete.
 
 Open:
   Langfuse:    http://localhost:3000
-  Open WebUI:  http://localhost:8080
+  Open WebUI:  http://localhost:8081
   Ollama API:  http://localhost:11434
 
 Docker volumes:
@@ -204,7 +204,7 @@ services:
     container_name: open-webui
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "8081:8080"
     environment:
       OLLAMA_BASE_URL: http://ollama:11434
       WEBUI_AUTH: "true"
