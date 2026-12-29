@@ -45,14 +45,14 @@ Open:
   Open WebUI:  http://localhost:8081
   Ollama API:  http://localhost:11434
 
-Docker volumes:
-  ollama_data     -> /root/.ollama
-  open_webui_data -> /app/backend/data
-  postgres_data   -> /var/lib/postgresql/data
-  clickhouse_data -> /var/lib/clickhouse
-  clickhouse_logs -> /var/log/clickhouse-server
-  rustfs_data     -> /data
-  rustfs_logs     -> /logs
+Persistent data directories (host -> container):
+  ./ollama_data     -> /root/.ollama
+  ./open_webui_data -> /app/backend/data
+  ./postgres_data   -> /var/lib/postgresql/data
+  ./clickhouse_data -> /var/lib/clickhouse
+  ./clickhouse_logs -> /var/log/clickhouse-server
+  ./rustfs_data     -> /data
+  ./rustfs_logs     -> /logs
 
 Next:
   1. Create the Langfuse account and project.
@@ -193,8 +193,8 @@ else
   echo "Kept existing ${COMPOSE_FILE}"
 fi
 
-# Docker Composeで使用する名前付きボリュームを事前に作成する
-DOCKER_VOLUMES=(
+# Docker Composeのbind mount先となるデータ用フォルダーを作成する
+DATA_DIRECTORIES=(
   ollama_data
   open_webui_data
   postgres_data
@@ -204,31 +204,29 @@ DOCKER_VOLUMES=(
   rustfs_logs
 )
 
-echo "Creating Docker volumes..."
-for volume in "${DOCKER_VOLUMES[@]}"; do
-  docker volume create "$volume" >/dev/null
-  echo "Created or reused ${volume}"
-done
-
-# Docker Composeの永続データを管理するフォルダーをプロジェクト直下に作成する
-DATA_DIRECTORIES=(
-  open_webui_data
-  postgres_data
-  clickhouse_data
-  clickhouse_logs
-  rustfs_data
-  rustfs_logs
-)
-
-echo "Creating Docker volume directories..."
+echo "Creating persistent data directories..."
 for directory in "${DATA_DIRECTORIES[@]}"; do
   mkdir -p "${PROJECT_DIR}/${directory}"
   echo "Created or reused ${PROJECT_DIR}/${directory}"
 done
 
+# ClickHouseはUID 101で動作するため、bind mount先のディレクトリーを所有させる
+if command -v sudo >/dev/null 2>&1; then
+  sudo chown 101:101 "${PROJECT_DIR}/clickhouse_data" "${PROJECT_DIR}/clickhouse_logs"
+else
+  echo "Error: sudo is required to set ClickHouse directory ownership." >&2
+  exit 1
+fi
+
 # Docker Composeで全サービスをバックグラウンド起動する
 echo "Starting Docker Compose services..."
-docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d
+if ! docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d; then
+  echo "Error: Docker Compose failed to start services. Recent ClickHouse logs:" >&2
+  if ! docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" logs --no-color --tail=100 clickhouse >&2; then
+    echo "Error: Could not retrieve ClickHouse logs." >&2
+  fi
+  exit 1
+fi
 
 # Ollamaコンテナの起動を最大60秒待機する
 echo "Waiting for Ollama..."

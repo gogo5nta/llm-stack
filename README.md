@@ -46,9 +46,33 @@ docker compose ps
 | `docker compose logs -f` | 全サービスのログを継続表示します。終了は `Ctrl+C`。 |
 | `docker compose logs -f clickhouse` | 指定したサービスのログを表示します。 |
 | `docker compose stop` | コンテナを停止します。データとコンテナは保持します。 |
-| `docker compose down` | コンテナとネットワークを削除します。名前付きvolumeのデータは保持します。 |
+| `docker compose down` | コンテナとネットワークを削除します。プロジェクト内のデータフォルダーは保持します。 |
 
-`docker compose down -v` は名前付きvolumeも削除し、Ollamaのモデルや各サービスの保存データを失うため、通常は実行しないでください。
+データはDocker Named Volumeではなく、リポジトリ直下のフォルダーに保存されます。コンテナを削除してもフォルダー内のデータは残りますが、フォルダーを削除するとデータも失われます。
+
+| ホスト側フォルダー | コンテナ内のマウント先 |
+| --- | --- |
+| `./ollama_data` | `/root/.ollama` |
+| `./open_webui_data` | `/app/backend/data` |
+| `./postgres_data` | `/var/lib/postgresql/data` |
+| `./clickhouse_data` | `/var/lib/clickhouse` |
+| `./clickhouse_logs` | `/var/log/clickhouse-server` |
+| `./rustfs_data` | `/data` |
+| `./rustfs_logs` | `/logs` |
+
+既存のDocker Named Volumeを使っていた場合、その中のデータはフォルダーへ自動で移行されません。切替前にNamed Volumeのデータを対応するフォルダーへコピーしてください。旧データの確認には `docker volume inspect <volume名>` を使用できます。
+
+```bash
+# ollama_dataの例
+docker volume inspect ollama_data
+```
+
+ClickHouseが`unhealthy`になりサービスが起動しない場合は、ログで起動エラーを確認してください。ヘルスチェックは起動直後の60秒間を猶予期間とし、`.env`で設定したユーザーとパスワードで接続します。
+
+```bash
+docker compose logs --tail=100 clickhouse
+```
+
 
 # 3. 完了メッセージと次の操作（選択範囲）を表示
 
@@ -62,7 +86,7 @@ Open:
   Open WebUI:  http://localhost:8081
   Ollama API:  http://localhost:11434
 
-Docker volumes:
+Persistent data directories (host -> container):
   ollama_data     -> /root/.ollama
   open_webui_data -> /app/backend/data
   postgres_data   -> /var/lib/postgresql/data

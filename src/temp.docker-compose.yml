@@ -22,7 +22,7 @@ services:
       - OLLAMA_MAX_LOADED_MODELS=1
     volumes:
       # モデルと設定を永続化
-      - ollama_data:/root/.ollama
+      - ./ollama_data:/root/.ollama
     # NVIDIA GPUを使用する場合はdeployセクションの値を有効化
     deploy:
       # resources:
@@ -47,7 +47,7 @@ services:
       WEBUI_AUTH: "true"
     volumes:
       # 会話履歴と設定を永続化
-      - open_webui_data:/app/backend/data
+      - ./open_webui_data:/app/backend/data
     depends_on:
       - ollama
 
@@ -124,7 +124,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       # データベースファイルを永続化
-      - postgres_data:/var/lib/postgresql/data
+      - ./postgres_data:/var/lib/postgresql/data
     healthcheck:
       # PostgreSQLが接続を受け付けるまでヘルスチェック
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
@@ -144,14 +144,15 @@ services:
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
     volumes:
       # データとログを永続化
-      - clickhouse_data:/var/lib/clickhouse
-      - clickhouse_logs:/var/log/clickhouse-server
+      - ./clickhouse_data:/var/lib/clickhouse
+      - ./clickhouse_logs:/var/log/clickhouse-server
     healthcheck:
-      # ClickHouseへクエリを実行できるか確認
-      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      # 設定ユーザーでClickHouseへクエリを実行できるか確認
+      test: ["CMD", "clickhouse-client", "--user", "${CLICKHOUSE_USER}", "--password", "${CLICKHOUSE_PASSWORD}", "--query", "SELECT 1"]
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 60s
 
   # LangfuseのS3互換オブジェクトストレージ
   rustfs:
@@ -173,8 +174,8 @@ services:
       RUSTFS_BOOTSTRAP_ENDPOINT: http://rustfs:9000
     volumes:
       # オブジェクトデータ、ログ、初期バケット設定をマウント
-      - rustfs_data:/data
-      - rustfs_logs:/logs
+      - ./rustfs_data:/data
+      - ./rustfs_logs:/logs
       - ./rustfs-bootstrap/buckets.json:/etc/rustfs/bootstrap/buckets.json:ro
     healthcheck:
       # RustFSの読み込み準備完了を確認
@@ -189,8 +190,8 @@ services:
     image: alpine:3.24
     network_mode: none
     volumes:
-      - rustfs_data:/data
-      - rustfs_logs:/logs
+      - ./rustfs_data:/data
+      - ./rustfs_logs:/logs
     command: >
       sh -ec '
         for dir in /data /logs; do
@@ -212,20 +213,3 @@ services:
       interval: 3s
       timeout: 10s
       retries: 10
-
-# 各サービスの永続データを保持するDockerボリューム
-volumes:
-  ollama_data:
-    name: ollama_data
-  open_webui_data:
-    name: open_webui_data
-  postgres_data:
-    name: postgres_data
-  clickhouse_data:
-    name: clickhouse_data
-  clickhouse_logs:
-    name: clickhouse_logs
-  rustfs_data:
-    name: rustfs_data
-  rustfs_logs:
-    name: rustfs_logs
