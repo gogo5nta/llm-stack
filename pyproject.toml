@@ -1,6 +1,6 @@
 ﻿[project]
 name = "llm-stack"
-version = "0.2.1"
+version = "0.2.2"
 description = "Ollama + OpenCode + Open WebUI + Langfuse 連携構築"
 readme = "README.md"
 requires-python = ">=3.14"

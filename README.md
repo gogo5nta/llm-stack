@@ -55,7 +55,7 @@ docker compose ps
 | --- | --- |
 | `./ollama_data` | `/root/.ollama` |
 | `./open_webui_data` | `/app/backend/data` |
-| `./postgres_data` | `/var/lib/postgresql`（DB本体は`data/pgdata`サブディレクトリー） |
+| `./postgres_data` | `/var/lib/postgresql/data`（DB本体は`pgdata`サブディレクトリー） |
 | `./clickhouse_data` | `/var/lib/clickhouse` |
 | `./clickhouse_logs` | `/var/log/clickhouse-server` |
 | `./rustfs_data` | `/data` |
@@ -68,16 +68,30 @@ docker compose ps
 docker volume inspect ollama_data
 ```
 
-インストーラーはClickHouseのデータフォルダーをコンテナ内の実行ユーザー（UID 101）に所有させます。PostgreSQLは`./postgres_data`を`/var/lib/postgresql`にマウントし、`PGDATA`を`/var/lib/postgresql/data/pgdata`に設定しています。起動に失敗した場合は、各サービスのログを確認してください。
+インストーラーはPostgreSQLの`postgres_data/pgdata`を実行ユーザー（UID 999）に、ClickHouseのデータフォルダーをUID 101に所有させます。PostgreSQLは`./postgres_data`を`/var/lib/postgresql/data`にマウントし、`PGDATA`を`/var/lib/postgresql/data/pgdata`に設定しています。起動に失敗した場合は、各サービスのログを確認してください。
 
 ```bash
 docker compose logs --tail=100 postgres
 docker compose logs --tail=100 clickhouse
 ```
 
-PostgreSQLのデータは、ホスト側の`postgres_data/data/pgdata`に保存します。`.gitkeep`などが置かれたマウントルートとDBデータを分け、`initdb`が空のデータディレクトリーを初期化できるようにしています。既存Composeに`PGDATA`設定がない場合、インストーラーが設定を追加します。旧パス直下に`PG_VERSION`がある場合は、既存データを保護するため自動変更せず停止します。
+PostgreSQLのデータは、ホスト側の`postgres_data/pgdata`に保存します。`.gitkeep`などが置かれたマウントルートとDBデータを分け、`initdb`が空のデータディレクトリーを初期化できるようにしています。既存Composeに`PGDATA`設定がない場合、インストーラーが設定を追加します。旧パス直下に`PG_VERSION`がある場合は、既存データを保護するため自動変更せず停止します。
 
-PostgreSQLが`unhealthy`の場合は、ログで原因を確認してください。`postgres_data`全体を再帰的に`chown`すると、Gitの操作に必要な権限を失うことがあります。既存データを保持するため、ログで対象と原因を確認せずに所有者を変更したり、フォルダーを削除したりしないでください。
+`postgres:17`イメージは`/var/lib/postgresql/data`を匿名Volumeとして宣言しています。以前のComposeでは親ディレクトリーをbind mountし、その内側の匿名Volumeに実データが保存されていました。`docker compose down`は匿名Volumeを削除しませんが、次の`up`で同じ匿名Volumeが再利用される保証はなく、新しいDBに接続してログイン情報が消えたように見えることがあります。現在はbind mountを`/var/lib/postgresql/data`そのものにし、匿名Volumeを上書きしてホスト側へ永続化します。
+
+旧Composeから移行する場合は、最初の一度だけ、現在のPostgreSQLコンテナが保持しているDBをホストへコピーしてから再作成してください。`docker compose down -v`や旧コンテナ・Volumeの削除は実行しないでください。コピー先に既に`PG_VERSION`がある場合は上書きせず、先にバックアップとデータの照合を行ってください。
+
+```bash
+POSTGRES_CONTAINER=$(docker compose ps -q postgres)
+docker compose stop langfuse-web langfuse-worker postgres
+mkdir -p ./postgres_data/pgdata
+docker cp "${POSTGRES_CONTAINER}:/var/lib/postgresql/data/pgdata/." ./postgres_data/pgdata/
+sudo chown -R 999:999 ./postgres_data/pgdata
+sed -i 's|./postgres_data:/var/lib/postgresql$|./postgres_data:/var/lib/postgresql/data|' docker-compose.yml
+docker compose up -d
+```
+
+PostgreSQLが`unhealthy`の場合はログで原因を確認してください。`postgres_data`のマウントルート全体を再帰的に`chown`すると、Gitの操作に必要な権限を失うことがあります。所有者を修正する場合もDB本体の`postgres_data/pgdata`だけを対象にしてください。
 
 ClickHouseのヘルスチェックは起動直後の60秒間を猶予期間とし、`.env`で設定したユーザーとパスワードで接続します。
 
@@ -97,7 +111,7 @@ Open:
 Persistent data directories (host -> container):
   ./ollama_data     -> /root/.ollama
   ./open_webui_data -> /app/backend/data
-  ./postgres_data   -> /var/lib/postgresql (database files in data/pgdata/)
+  ./postgres_data   -> /var/lib/postgresql/data (database files in pgdata/)
   ./clickhouse_data -> /var/lib/clickhouse
   ./clickhouse_logs -> /var/log/clickhouse-server
   ./rustfs_data     -> /data
@@ -130,3 +144,79 @@ Next:
 # ollama内のbashを起動
 docker exec -it ollama bash
 ```
+
+# 5. 各バックアップ手順
+
+## 5.1 バックアップ対象
+
+| 対象 | バックアップするもの | 含まれるデータ |
+| --- | --- | --- |
+| Ollama | `ollama_data/` | ダウンロードしたモデルとOllamaの設定 |
+| Langfuse | `postgres_data/`、`clickhouse_data/`、`rustfs_data/`、`.env`、`docker-compose.yml` | PostgreSQLにはユーザー・ログイン情報やプロジェクト設定、ClickHouseにはトレース等の分析データ、RustFSにはイベントファイル、`.env`にはDBパスワードや暗号化キーがあります |
+| OpenCode | `~/.config/opencode/` | Ollamaプロバイダー、Langfuse連携、追加したユーザー設定。Langfuse設定にはSecret Keyが含まれます |
+
+Langfuseを完全に復元するには、PostgreSQLだけでなくClickHouseとRustFSも一緒にバックアップしてください。`.env`の`NEXTAUTH_SECRET`、`SALT`、`ENCRYPTION_KEY`を失うと、ログインや保存済みデータの復号に影響することがあります。
+
+## 5.2 Ollama・Langfuseのバックアップ
+
+DBやモデルの書き込み中にコピーしないよう、サービスを停止してから、データフォルダーと設定を1つのアーカイブにまとめます。例ではホームディレクトリーに保存しますが、より安全に保管するには、十分な空き容量がある外部ディスク上のパスを`BACKUP_DIR`に指定してください。Ollamaのモデルを含むため、アーカイブは大きくなる場合があります。
+
+```bash
+cd /path/to/llm-stack
+BACKUP_DIR="$HOME/llm-stack-backups"
+BACKUP_FILE="$BACKUP_DIR/llm-stack-$(date +%Y%m%d-%H%M%S).tar.gz"
+mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
+
+docker compose stop
+sudo tar --numeric-owner -czf "$BACKUP_FILE" \
+  -C "$PWD" \
+  .env docker-compose.yml \
+  ollama_data open_webui_data postgres_data \
+  clickhouse_data clickhouse_logs rustfs_data rustfs_logs
+sudo chown "$(id -u):$(id -g)" "$BACKUP_FILE"
+chmod 600 "$BACKUP_FILE"
+tar -tzf "$BACKUP_FILE" >/dev/null
+docker compose start
+```
+
+`docker compose stop`はコンテナを停止するだけで、データは削除しません。バックアップが完了したら`docker compose start`で再開します。アーカイブ作成に失敗した場合も、サービスを再開してください。`docker compose down -v`やデータフォルダーの削除はバックアップ手順に含めないでください。
+
+アーカイブには`.env`の認証情報・暗号化キーやOpen WebUIのデータも含まれます。アクセス制限された場所に保管し、別のPCや外部媒体へコピーする場合は暗号化してください。復元時は、作成時と同じCompose設定と`.env`を使うのが基本です。
+
+## 5.3 OpenCode設定のバックアップ
+
+OpenCode本体の設定とLangfuse連携設定は、Dockerのデータフォルダーとは別に`~/.config/opencode/`へ保存されます。設定ファイルだけでなく、同じ場所に置いた追加設定もまとめてバックアップします。LangfuseのSecret Keyなどが含まれるため、アクセス権を制限してください。
+
+```bash
+BACKUP_DIR="$HOME/llm-stack-backups/opencode-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
+cp -a "$HOME/.config/opencode" "$BACKUP_DIR/"
+chmod -R go-rwx "$BACKUP_DIR/opencode"
+```
+
+リポジトリーや個別プロジェクトにOpenCode用の設定・エージェント・コマンドを追加している場合は、それらの`opencode.json`や`.opencode/`も別途バックアップしてください。
+
+## 5.4 復元
+
+復元先のllm-stackディレクトリーでサービスを停止し、バックアップアーカイブを展開します。既存データを上書きするため、復元前に現在のデータも退避してください。
+
+```bash
+cd /path/to/llm-stack
+docker compose stop
+sudo tar --numeric-owner --same-owner -xzf "$HOME/llm-stack-backups/llm-stack-YYYYMMDD-HHMMSS.tar.gz" -C "$PWD"
+docker compose up -d
+docker compose ps
+```
+
+`YYYYMMDD-HHMMSS`は復元するアーカイブの実際の日時に置き換えます。OpenCodeの設定も復元する場合は、バックアップ時の日時に置き換えて次を実行します。
+
+```bash
+OPENCODE_BACKUP_DIR="$HOME/llm-stack-backups/opencode-YYYYMMDD-HHMMSS"
+mkdir -p "$HOME/.config/opencode"
+cp -a "$OPENCODE_BACKUP_DIR/opencode/." "$HOME/.config/opencode/"
+chmod -R go-rwx "$HOME/.config/opencode"
+```
+
+復元後はLangfuseのログイン、プロジェクト、トレース、およびOllamaモデルが戻っていることを確認してください。

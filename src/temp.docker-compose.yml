@@ -127,7 +127,7 @@ services:
       PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
       # データベースファイルを永続化
-      - ./postgres_data:/var/lib/postgresql
+      - ./postgres_data:/var/lib/postgresql/data
     healthcheck:
       # PostgreSQLが接続を受け付けるまでヘルスチェック
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]

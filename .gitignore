@@ -10,6 +10,9 @@ ENV/
 env.bak/
 venv.bak/
 
+# cash
+cash/
+
 # docker-compose
 docker-compose.yml
 

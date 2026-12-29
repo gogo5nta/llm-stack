@@ -48,7 +48,7 @@ Open:
 Persistent data directories (host -> container):
   ./ollama_data     -> /root/.ollama
   ./open_webui_data -> /app/backend/data
-  ./postgres_data   -> /var/lib/postgresql (database files in data/pgdata/)
+  ./postgres_data   -> /var/lib/postgresql/data (database files in pgdata/)
   ./clickhouse_data -> /var/lib/clickhouse
   ./clickhouse_logs -> /var/log/clickhouse-server
   ./rustfs_data     -> /data
@@ -205,6 +205,17 @@ if ! grep -Fq 'PGDATA: /var/lib/postgresql/data/pgdata' "$COMPOSE_FILE" \
   echo "Updated PostgreSQL to store its database in the pgdata subdirectory."
 fi
 
+# PostgreSQLイメージの匿名Volumeを避け、PGDATAをホスト側のbind mountへ永続化する
+if grep -Eq '^[[:space:]]*-[[:space:]]+\./postgres_data:/var/lib/postgresql[[:space:]]*$' "$COMPOSE_FILE"; then
+  if [[ ! -f "${PROJECT_DIR}/postgres_data/pgdata/PG_VERSION" ]]; then
+    echo "Error: PostgreSQL data has not been migrated to postgres_data/pgdata." >&2
+    echo "Follow the one-time migration steps in README.md before restarting services." >&2
+    exit 1
+  fi
+  sed -i 's|^\([[:space:]]*-[[:space:]]*\./postgres_data:/var/lib/postgresql\)[[:space:]]*$|\1/data|' "$COMPOSE_FILE"
+  echo "Updated PostgreSQL bind mount to persist PGDATA on the host."
+fi
+
 # Docker Composeのbind mount先となるデータ用フォルダーを作成する
 DATA_DIRECTORIES=(
   ollama_data
@@ -222,11 +233,15 @@ for directory in "${DATA_DIRECTORIES[@]}"; do
   echo "Created or reused ${PROJECT_DIR}/${directory}"
 done
 
+# PostgreSQLのDB本体だけをコンテナユーザーに所有させ、リポジトリのマウントルートは変更しない
+mkdir -p "${PROJECT_DIR}/postgres_data/pgdata"
+
 # ClickHouseのコンテナユーザーにデータディレクトリーを所有させる
 if command -v sudo >/dev/null 2>&1; then
+  sudo chown 999:999 "${PROJECT_DIR}/postgres_data/pgdata"
   sudo chown 101:101 "${PROJECT_DIR}/clickhouse_data" "${PROJECT_DIR}/clickhouse_logs"
 else
-  echo "Error: sudo is required to set ClickHouse directory ownership." >&2
+  echo "Error: sudo is required to set database directory ownership." >&2
   exit 1
 fi
 
