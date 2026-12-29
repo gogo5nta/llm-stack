@@ -1,63 +1,80 @@
 services:
+  # ローカルLLMを提供するOllamaサーバー
   ollama:
     image: ollama/ollama:latest
     container_name: ollama
     restart: unless-stopped
     ports:
+      # Ollama APIのホスト公開ポート
       - "11434:11434"
+    # カスタムモデル保存先を指定する場合はenvironmentにOLLAMA_MODEL_PATHを追加
     volumes:
+      # モデルと設定を永続化
       - ollama_data:/root/.ollama
-    # NVIDIA GPU を使う場合は deploy セクションのコメントを解除してください
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: all
-    #           capabilities: [gpu]
+    # NVIDIA GPUを使用する場合はdeployセクションの値を有効化
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
+  # Ollamaをバックエンドにするブラウザ型チャットUI
   open-webui:
     image: ghcr.io/open-webui/open-webui:main
     container_name: open-webui
     restart: unless-stopped
     ports:
+      # コンテナの8080番をホストの8081番に公開
       - "8081:8080"
     environment:
+      # サービス名でOllamaへ接続
       OLLAMA_BASE_URL: http://ollama:11434
+      # ログイン認証を有効化
       WEBUI_AUTH: "true"
     volumes:
+      # 会話履歴と設定を永続化
       - open_webui_data:/app/backend/data
     depends_on:
       - ollama
 
+  # LangfuseのWebアプリケーション
   langfuse-web:
     image: docker.io/langfuse/langfuse:3
     container_name: langfuse-web
     restart: unless-stopped
     ports:
+      # Langfuseの管理画面とAPIを公開
       - "3000:3000"
     environment: &langfuse-env
+      # PostgreSQLへの接続情報
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       NEXTAUTH_URL: http://localhost:3000
+      # 認証・暗号化・一意性検証に使用する環境変数
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
       SALT: ${SALT}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       TELEMETRY_ENABLED: "false"
+      # ClickHouseの接続情報
       CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
       CLICKHOUSE_URL: http://clickhouse:8123
       CLICKHOUSE_USER: ${CLICKHOUSE_USER}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
       CLICKHOUSE_CLUSTER_ENABLED: "false"
+      # RustFSへイベントをアップロードするための設定
       LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
       LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
       LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
       LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
       LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://rustfs:9000
       LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      # Redisの接続情報
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_AUTH: ${REDIS_AUTH}
     depends_on:
+      # 必要な依存サービスが正常になるまで起動を待機
       postgres:
         condition: service_healthy
       clickhouse:
@@ -67,11 +84,13 @@ services:
       redis:
         condition: service_healthy
 
+  # Langfuseのバックグラウンドジョブを処理するワーカー
   langfuse-worker:
     image: docker.io/langfuse/langfuse-worker:3
     container_name: langfuse-worker
     restart: unless-stopped
     environment:
+      # Webサービスと同じ環境変数を再利用
       <<: *langfuse-env
     depends_on:
       postgres:
@@ -83,6 +102,7 @@ services:
       redis:
         condition: service_healthy
 
+  # Langfuseのリレーショナルデータベース
   postgres:
     image: docker.io/postgres:17
     restart: unless-stopped
@@ -91,34 +111,42 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
+      # データベースファイルを永続化
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
+      # PostgreSQLが接続を受け付けるまでヘルスチェック
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
       interval: 3s
       timeout: 3s
       retries: 10
 
+  # Langfuseの分析データとイベントデータを保存するデータベース
   clickhouse:
     image: docker.io/clickhouse/clickhouse-server:latest
     restart: unless-stopped
+    # ClickHouseのデータディレクトリと同じ所有ユーザーで実行
     user: "101:101"
     environment:
       CLICKHOUSE_DB: default
       CLICKHOUSE_USER: ${CLICKHOUSE_USER}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
     volumes:
+      # データとログを永続化
       - clickhouse_data:/var/lib/clickhouse
       - clickhouse_logs:/var/log/clickhouse-server
     healthcheck:
+      # ClickHouseへクエリを実行できるか確認
       test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
       interval: 5s
       timeout: 5s
       retries: 10
 
+  # LangfuseのS3互換オブジェクトストレージ
   rustfs:
     image: rustfs/rustfs:latest
     restart: unless-stopped
     depends_on:
+      # ボリュームの権限設定後に起動
       rustfs-volume-permission-helper:
         condition: service_completed_successfully
     environment:
@@ -132,16 +160,19 @@ services:
       RUSTFS_OBS_LOG_DIRECTORY: /logs
       RUSTFS_BOOTSTRAP_ENDPOINT: http://rustfs:9000
     volumes:
+      # オブジェクトデータ、ログ、初期バケット設定をマウント
       - rustfs_data:/data
       - rustfs_logs:/logs
       - ./rustfs-bootstrap/buckets.json:/etc/rustfs/bootstrap/buckets.json:ro
     healthcheck:
+      # RustFSの読み込み準備完了を確認
       test: ["CMD-SHELL", "curl --fail --silent http://localhost:9000/health/ready >/dev/null"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
 
+  # RustFSのボリュームを専用ユーザーIDへ変更する初期化コンテナ
   rustfs-volume-permission-helper:
     image: alpine:3.24
     network_mode: none
@@ -158,16 +189,19 @@ services:
       '
     restart: "no"
 
+  # Langfuseがジョブキューとキャッシュに使用するRedis
   redis:
     image: docker.io/redis:7
     restart: unless-stopped
     command: --requirepass ${REDIS_AUTH}
     healthcheck:
+      # 認証付きでRedisの応答を確認
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
       timeout: 10s
       retries: 10
 
+# 各サービスの永続データを保持するDockerボリューム
 volumes:
   ollama_data:
   open_webui_data:
