@@ -48,7 +48,7 @@ Open:
 Persistent data directories (host -> container):
   ./ollama_data     -> /root/.ollama
   ./open_webui_data -> /app/backend/data
-  ./postgres_data   -> /var/lib/postgresql/data
+  ./postgres_data   -> /var/lib/postgresql/data (database files in pgdata/)
   ./clickhouse_data -> /var/lib/clickhouse
   ./clickhouse_logs -> /var/log/clickhouse-server
   ./rustfs_data     -> /data
@@ -193,6 +193,18 @@ else
   echo "Kept existing ${COMPOSE_FILE}"
 fi
 
+# PostgreSQLのデータをbind mount内のサブディレクトリーに保存する
+if ! grep -Fq 'PGDATA: /var/lib/postgresql/data/pgdata' "$COMPOSE_FILE" \
+  && grep -Fq 'POSTGRES_DB: ${POSTGRES_DB}' "$COMPOSE_FILE"; then
+  if [[ -f "${PROJECT_DIR}/postgres_data/PG_VERSION" ]]; then
+    echo "Error: PostgreSQL data already exists at the old mount path." >&2
+    echo "Back up and migrate postgres_data before changing PGDATA." >&2
+    exit 1
+  fi
+  sed -i '/POSTGRES_DB: ${POSTGRES_DB}/a\      PGDATA: /var/lib/postgresql/data/pgdata' "$COMPOSE_FILE"
+  echo "Updated PostgreSQL to store its database in the pgdata subdirectory."
+fi
+
 # Docker Composeのbind mount先となるデータ用フォルダーを作成する
 DATA_DIRECTORIES=(
   ollama_data
@@ -212,10 +224,6 @@ done
 
 # PostgreSQLとClickHouseのコンテナユーザーにbind mount先を所有させる
 if command -v sudo >/dev/null 2>&1; then
-  # initdbはデータディレクトリー内の.gitkeepを含む既存ファイルを許容しない
-  if [[ -f "${PROJECT_DIR}/postgres_data/.gitkeep" ]]; then
-    sudo rm -- "${PROJECT_DIR}/postgres_data/.gitkeep"
-  fi
   sudo chown 999:999 "${PROJECT_DIR}/postgres_data"
   sudo chown 101:101 "${PROJECT_DIR}/clickhouse_data" "${PROJECT_DIR}/clickhouse_logs"
 else

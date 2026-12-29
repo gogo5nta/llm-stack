@@ -54,7 +54,7 @@ docker compose ps
 | --- | --- |
 | `./ollama_data` | `/root/.ollama` |
 | `./open_webui_data` | `/app/backend/data` |
-| `./postgres_data` | `/var/lib/postgresql/data` |
+| `./postgres_data` | `/var/lib/postgresql/data`（DB本体は`pgdata`サブディレクトリー） |
 | `./clickhouse_data` | `/var/lib/clickhouse` |
 | `./clickhouse_logs` | `/var/log/clickhouse-server` |
 | `./rustfs_data` | `/data` |
@@ -74,7 +74,7 @@ docker compose logs --tail=100 postgres
 docker compose logs --tail=100 clickhouse
 ```
 
-PostgreSQLのログに`initdb: error: directory ... exists but is not empty`と表示される場合、空の`postgres_data`に置かれた`.gitkeep`が原因のことがあります。インストーラーはこの空のプレースホルダーだけを削除してから起動します。ほかのファイルや既存データは削除しません。
+PostgreSQLのデータは、bind mount先そのものではなく`postgres_data/pgdata`に保存します。これにより、`.gitkeep`などのファイルがマウント先にあっても`initdb`が空のデータディレクトリーを初期化できます。既存Composeに`PGDATA`設定がない場合、インストーラーがCompose設定を更新します。旧パス直下に`PG_VERSION`がある場合は、既存データを保護するため自動変更せず停止します。
 
 PostgreSQLが`unhealthy`で、ログにデータフォルダーの権限エラーがある場合は、停止後に所有者を修正して再起動します。既存データを保持するため、フォルダーの削除はしないでください。
 
@@ -102,7 +102,7 @@ Open:
 Persistent data directories (host -> container):
   ollama_data     -> /root/.ollama
   open_webui_data -> /app/backend/data
-  postgres_data   -> /var/lib/postgresql/data
+  postgres_data   -> /var/lib/postgresql/data (database files in pgdata/)
   clickhouse_data -> /var/lib/clickhouse
   clickhouse_logs -> /var/log/clickhouse-server
   rustfs_data     -> /data
