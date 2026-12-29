@@ -210,18 +210,27 @@ for directory in "${DATA_DIRECTORIES[@]}"; do
   echo "Created or reused ${PROJECT_DIR}/${directory}"
 done
 
-# ClickHouseはUID 101で動作するため、bind mount先のディレクトリーを所有させる
+# PostgreSQLとClickHouseのコンテナユーザーにbind mount先を所有させる
 if command -v sudo >/dev/null 2>&1; then
+  # initdbはデータディレクトリー内の.gitkeepを含む既存ファイルを許容しない
+  if [[ -f "${PROJECT_DIR}/postgres_data/.gitkeep" ]]; then
+    sudo rm -- "${PROJECT_DIR}/postgres_data/.gitkeep"
+  fi
+  sudo chown 999:999 "${PROJECT_DIR}/postgres_data"
   sudo chown 101:101 "${PROJECT_DIR}/clickhouse_data" "${PROJECT_DIR}/clickhouse_logs"
 else
-  echo "Error: sudo is required to set ClickHouse directory ownership." >&2
+  echo "Error: sudo is required to set database directory ownership." >&2
   exit 1
 fi
 
 # Docker Composeで全サービスをバックグラウンド起動する
 echo "Starting Docker Compose services..."
 if ! docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d; then
-  echo "Error: Docker Compose failed to start services. Recent ClickHouse logs:" >&2
+  echo "Error: Docker Compose failed to start services. Recent PostgreSQL logs:" >&2
+  if ! docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" logs --no-color --tail=100 postgres >&2; then
+    echo "Error: Could not retrieve PostgreSQL logs." >&2
+  fi
+  echo "Recent ClickHouse logs:" >&2
   if ! docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" logs --no-color --tail=100 clickhouse >&2; then
     echo "Error: Could not retrieve ClickHouse logs." >&2
   fi

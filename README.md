@@ -67,11 +67,24 @@ docker compose ps
 docker volume inspect ollama_data
 ```
 
-ClickHouseが`unhealthy`になりサービスが起動しない場合は、ログで起動エラーを確認してください。ヘルスチェックは起動直後の60秒間を猶予期間とし、`.env`で設定したユーザーとパスワードで接続します。
+インストーラーはPostgreSQLのデータフォルダーをコンテナ内の実行ユーザー（UID 999）に、ClickHouseのデータフォルダーをUID 101に所有させます。手動で起動する場合や、既存ファイルの所有者が異なる場合は、起動ログを確認してください。
 
 ```bash
+docker compose logs --tail=100 postgres
 docker compose logs --tail=100 clickhouse
 ```
+
+PostgreSQLのログに`initdb: error: directory ... exists but is not empty`と表示される場合、空の`postgres_data`に置かれた`.gitkeep`が原因のことがあります。インストーラーはこの空のプレースホルダーだけを削除してから起動します。ほかのファイルや既存データは削除しません。
+
+PostgreSQLが`unhealthy`で、ログにデータフォルダーの権限エラーがある場合は、停止後に所有者を修正して再起動します。既存データを保持するため、フォルダーの削除はしないでください。
+
+```bash
+docker compose down
+sudo chown -R 999:999 ./postgres_data
+docker compose up -d
+```
+
+ClickHouseのヘルスチェックは起動直後の60秒間を猶予期間とし、`.env`で設定したユーザーとパスワードで接続します。
 
 
 # 3. 完了メッセージと次の操作（選択範囲）を表示
