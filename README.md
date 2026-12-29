@@ -2,7 +2,7 @@
 Ollama + OpenCode + Open WebUI + Langfuse 連携構築
 
 **更新日:** 2026/12/30 01:30JST
-**version:** 0.1.1
+**version:** 0.2.0
 
 ---
 
