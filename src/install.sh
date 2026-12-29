@@ -1,6 +1,6 @@
 #!/bin/bash
-# update 2026.12.29 23:00JST
-# version 0.2.3
+# update 2026.12.30 01:29JST
+# version 0.2.4
 
 # エラー発生時に安全にスクリプトを停止する
 set -Eeuo pipefail
@@ -48,7 +48,7 @@ Open:
 Persistent data directories (host -> container):
   ./ollama_data     -> /root/.ollama
   ./open_webui_data -> /app/backend/data
-  ./postgres_data   -> /var/lib/postgresql/data (database files in pgdata/)
+  ./postgres_data   -> /var/lib/postgresql (database files in data/pgdata/)
   ./clickhouse_data -> /var/lib/clickhouse
   ./clickhouse_logs -> /var/log/clickhouse-server
   ./rustfs_data     -> /data
@@ -222,12 +222,11 @@ for directory in "${DATA_DIRECTORIES[@]}"; do
   echo "Created or reused ${PROJECT_DIR}/${directory}"
 done
 
-# PostgreSQLとClickHouseのコンテナユーザーにbind mount先を所有させる
+# ClickHouseのコンテナユーザーにデータディレクトリーを所有させる
 if command -v sudo >/dev/null 2>&1; then
-  sudo chown 999:999 "${PROJECT_DIR}/postgres_data"
   sudo chown 101:101 "${PROJECT_DIR}/clickhouse_data" "${PROJECT_DIR}/clickhouse_logs"
 else
-  echo "Error: sudo is required to set database directory ownership." >&2
+  echo "Error: sudo is required to set ClickHouse directory ownership." >&2
   exit 1
 fi
 
@@ -328,3 +327,12 @@ show_summary
 #   で失敗。その結果clickhouseがunhealthyとなり、Langfuseの依存サービスも起動できなかった。
 #   シェルを介さないexec形式のclickhouse-client --query "SELECT 1"に変更し、
 #   実行中コンテナでクエリ成功を確認した。
+#
+# [0.2.4] 2026-12-30:
+# - PostgreSQL初期化: initdbがbind mount直下の隠しファイルを理由に初期化できないため、
+#   PGDATAをdata/pgdataに分離。既存の旧パス直下にPG_VERSIONがある場合は、
+#   データを誤って初期化しないよう移行案内を表示して停止する。
+#
+# - Git権限: Composeはpostgres_dataのNamed Volumeを使用しているため、
+#   リポジトリー内の同名ディレクトリーをPostgreSQLのUIDにchownする処理を削除。
+#   Gitのブランチ切り替え時に「cannot stat ... 許可がありません」となる問題を防ぐ。

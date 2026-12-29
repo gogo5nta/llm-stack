@@ -1,7 +1,8 @@
 # llm-stack
 Ollama + OpenCode + Open WebUI + Langfuse 連携構築
 
-**version:** 0.1.0
+**更新日:** 2026/12/30 01:30JST
+**version:** 0.1.1
 
 ---
 
@@ -54,7 +55,7 @@ docker compose ps
 | --- | --- |
 | `./ollama_data` | `/root/.ollama` |
 | `./open_webui_data` | `/app/backend/data` |
-| `./postgres_data` | `/var/lib/postgresql/data`（DB本体は`pgdata`サブディレクトリー） |
+| `./postgres_data` | `/var/lib/postgresql`（DB本体は`data/pgdata`サブディレクトリー） |
 | `./clickhouse_data` | `/var/lib/clickhouse` |
 | `./clickhouse_logs` | `/var/log/clickhouse-server` |
 | `./rustfs_data` | `/data` |
@@ -67,22 +68,16 @@ docker compose ps
 docker volume inspect ollama_data
 ```
 
-インストーラーはPostgreSQLのデータフォルダーをコンテナ内の実行ユーザー（UID 999）に、ClickHouseのデータフォルダーをUID 101に所有させます。手動で起動する場合や、既存ファイルの所有者が異なる場合は、起動ログを確認してください。
+インストーラーはClickHouseのデータフォルダーをコンテナ内の実行ユーザー（UID 101）に所有させます。PostgreSQLは`./postgres_data`を`/var/lib/postgresql`にマウントし、`PGDATA`を`/var/lib/postgresql/data/pgdata`に設定しています。起動に失敗した場合は、各サービスのログを確認してください。
 
 ```bash
 docker compose logs --tail=100 postgres
 docker compose logs --tail=100 clickhouse
 ```
 
-PostgreSQLのデータは、bind mount先そのものではなく`postgres_data/pgdata`に保存します。これにより、`.gitkeep`などのファイルがマウント先にあっても`initdb`が空のデータディレクトリーを初期化できます。既存Composeに`PGDATA`設定がない場合、インストーラーがCompose設定を更新します。旧パス直下に`PG_VERSION`がある場合は、既存データを保護するため自動変更せず停止します。
+PostgreSQLのデータは、ホスト側の`postgres_data/data/pgdata`に保存します。`.gitkeep`などが置かれたマウントルートとDBデータを分け、`initdb`が空のデータディレクトリーを初期化できるようにしています。既存Composeに`PGDATA`設定がない場合、インストーラーが設定を追加します。旧パス直下に`PG_VERSION`がある場合は、既存データを保護するため自動変更せず停止します。
 
-PostgreSQLが`unhealthy`で、ログにデータフォルダーの権限エラーがある場合は、停止後に所有者を修正して再起動します。既存データを保持するため、フォルダーの削除はしないでください。
-
-```bash
-docker compose down
-sudo chown -R 999:999 ./postgres_data
-docker compose up -d
-```
+PostgreSQLが`unhealthy`の場合は、ログで原因を確認してください。`postgres_data`全体を再帰的に`chown`すると、Gitの操作に必要な権限を失うことがあります。既存データを保持するため、ログで対象と原因を確認せずに所有者を変更したり、フォルダーを削除したりしないでください。
 
 ClickHouseのヘルスチェックは起動直後の60秒間を猶予期間とし、`.env`で設定したユーザーとパスワードで接続します。
 
@@ -100,13 +95,13 @@ Open:
   Ollama API:  http://localhost:11434
 
 Persistent data directories (host -> container):
-  ollama_data     -> /root/.ollama
-  open_webui_data -> /app/backend/data
-  postgres_data   -> /var/lib/postgresql/data (database files in pgdata/)
-  clickhouse_data -> /var/lib/clickhouse
-  clickhouse_logs -> /var/log/clickhouse-server
-  rustfs_data     -> /data
-  rustfs_logs     -> /logs
+  ./ollama_data     -> /root/.ollama
+  ./open_webui_data -> /app/backend/data
+  ./postgres_data   -> /var/lib/postgresql (database files in data/pgdata/)
+  ./clickhouse_data -> /var/lib/clickhouse
+  ./clickhouse_logs -> /var/log/clickhouse-server
+  ./rustfs_data     -> /data
+  ./rustfs_logs     -> /logs
 
 Next:
   1. Create the Langfuse account and project.
@@ -124,3 +119,14 @@ Next:
   - Langfuse:    http://B760-PRO-RS:3000
   - Open WebUI:  http://B760-PRO-RS:8081
   - Ollama API:  http://B760-PRO-RS:11434
+
+# 4. 各コンテナ接続
+
+## 4.1 ollamaへ接続
+
+> ターミナルで、以下のコマンドにより、docker コンテナ内へ
+
+```bash
+# ollama内のbashを起動
+docker exec -it ollama bash
+```
