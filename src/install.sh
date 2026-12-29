@@ -1,6 +1,6 @@
 #!/bin/bash
-# update 2026.12.28 15:05JST
-# version 0.2.0
+# update 2026.12.30 01:29JST
+# version 0.2.4
 
 # エラー発生時に安全にスクリプトを停止する
 set -Eeuo pipefail
@@ -45,14 +45,14 @@ Open:
   Open WebUI:  http://localhost:8081
   Ollama API:  http://localhost:11434
 
-Docker volumes:
-  ollama_data     -> /root/.ollama
-  open_webui_data -> /app/backend/data
-  postgres_data   -> /var/lib/postgresql/data
-  clickhouse_data -> /var/lib/clickhouse
-  clickhouse_logs -> /var/log/clickhouse-server
-  rustfs_data     -> /data
-  rustfs_logs     -> /logs
+Persistent data directories (host -> container):
+  ./ollama_data     -> /root/.ollama
+  ./open_webui_data -> /app/backend/data
+  ./postgres_data   -> /var/lib/postgresql (database files in data/pgdata/)
+  ./clickhouse_data -> /var/lib/clickhouse
+  ./clickhouse_logs -> /var/log/clickhouse-server
+  ./rustfs_data     -> /data
+  ./rustfs_logs     -> /logs
 
 Next:
   1. Create the Langfuse account and project.
@@ -180,194 +180,69 @@ fi
 
 # Composeファイルがない場合、または--force指定時に構成を生成する
 if [[ ! -f "$COMPOSE_FILE" || "$FORCE" == true ]]; then
-  cat >"$COMPOSE_FILE" <<'EOF'
-services:
-  ollama:
-    image: ollama/ollama:latest
-    container_name: ollama
-    restart: unless-stopped
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama_data:/root/.ollama
-    # NVIDIA GPU を使う場合は deploy セクションのコメントを解除してください
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: all
-    #           capabilities: [gpu]
-
-  open-webui:
-    image: ghcr.io/open-webui/open-webui:main
-    container_name: open-webui
-    restart: unless-stopped
-    ports:
-      - "8081:8080"
-    environment:
-      OLLAMA_BASE_URL: http://ollama:11434
-      WEBUI_AUTH: "true"
-    volumes:
-      - open_webui_data:/app/backend/data
-    depends_on:
-      - ollama
-
-  langfuse-web:
-    image: docker.io/langfuse/langfuse:3
-    container_name: langfuse-web
-    restart: unless-stopped
-    ports:
-      - "3000:3000"
-    environment: &langfuse-env
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      NEXTAUTH_URL: http://localhost:3000
-      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
-      SALT: ${SALT}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
-      TELEMETRY_ENABLED: "false"
-      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
-      CLICKHOUSE_URL: http://clickhouse:8123
-      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
-      CLICKHOUSE_CLUSTER_ENABLED: "false"
-      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
-      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
-      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
-      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
-      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://rustfs:9000
-      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      REDIS_AUTH: ${REDIS_AUTH}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      clickhouse:
-        condition: service_healthy
-      rustfs:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  langfuse-worker:
-    image: docker.io/langfuse/langfuse-worker:3
-    container_name: langfuse-worker
-    restart: unless-stopped
-    environment:
-      <<: *langfuse-env
-    depends_on:
-      postgres:
-        condition: service_healthy
-      clickhouse:
-        condition: service_healthy
-      rustfs:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  postgres:
-    image: docker.io/postgres:17
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
-      interval: 3s
-      timeout: 3s
-      retries: 10
-
-  clickhouse:
-    image: docker.io/clickhouse/clickhouse-server:latest
-    restart: unless-stopped
-    user: "101:101"
-    environment:
-      CLICKHOUSE_DB: default
-      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
-    volumes:
-      - clickhouse_data:/var/lib/clickhouse
-      - clickhouse_logs:/var/log/clickhouse-server
-    healthcheck:
-      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
-  rustfs:
-    image: rustfs/rustfs:latest
-    restart: unless-stopped
-    depends_on:
-      rustfs-volume-permission-helper:
-        condition: service_completed_successfully
-    environment:
-      RUSTFS_VOLUMES: /data
-      RUSTFS_ADDRESS: 0.0.0.0:9000
-      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
-      RUSTFS_CONSOLE_ENABLE: "true"
-      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER}
-      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
-      RUSTFS_OBS_LOGGER_LEVEL: error
-      RUSTFS_OBS_LOG_DIRECTORY: /logs
-      RUSTFS_BOOTSTRAP_ENDPOINT: http://rustfs:9000
-    volumes:
-      - rustfs_data:/data
-      - rustfs_logs:/logs
-      - ./rustfs-bootstrap/buckets.json:/etc/rustfs/bootstrap/buckets.json:ro
-    healthcheck:
-      test: ["CMD-SHELL", "curl --fail --silent http://localhost:9000/health/ready >/dev/null"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-
-  rustfs-volume-permission-helper:
-    image: alpine:3.24
-    network_mode: none
-    volumes:
-      - rustfs_data:/data
-      - rustfs_logs:/logs
-    command: >
-      sh -ec '
-        for dir in /data /logs; do
-          if [ "$$(stat -c %u:%g "$$dir")" != "10001:10001" ]; then
-            chown -R 10001:10001 "$$dir"
-          fi
-        done
-      '
-    restart: "no"
-
-  redis:
-    image: docker.io/redis:7
-    restart: unless-stopped
-    command: --requirepass ${REDIS_AUTH}
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 3s
-      timeout: 10s
-      retries: 10
-
-volumes:
-  ollama_data:
-  open_webui_data:
-  postgres_data:
-  clickhouse_data:
-  clickhouse_logs:
-  rustfs_data:
-  rustfs_logs:
-EOF
+  COMPOSE_TEMPLATE="${PROJECT_DIR}/src/temp.docker-compose.yml"
+  [[ -f "$COMPOSE_TEMPLATE" ]] || {
+    echo "Error: Compose template not found: ${COMPOSE_TEMPLATE}" >&2
+    exit 1
+  }
+  if [[ "$COMPOSE_TEMPLATE" != "$COMPOSE_FILE" ]]; then
+    cp "$COMPOSE_TEMPLATE" "$COMPOSE_FILE"
+  fi
   echo "Created ${COMPOSE_FILE}"
 else
   echo "Kept existing ${COMPOSE_FILE}"
 fi
 
+# PostgreSQLのデータをbind mount内のサブディレクトリーに保存する
+if ! grep -Fq 'PGDATA: /var/lib/postgresql/data/pgdata' "$COMPOSE_FILE" \
+  && grep -Fq 'POSTGRES_DB: ${POSTGRES_DB}' "$COMPOSE_FILE"; then
+  if [[ -f "${PROJECT_DIR}/postgres_data/PG_VERSION" ]]; then
+    echo "Error: PostgreSQL data already exists at the old mount path." >&2
+    echo "Back up and migrate postgres_data before changing PGDATA." >&2
+    exit 1
+  fi
+  sed -i '/POSTGRES_DB: ${POSTGRES_DB}/a\      PGDATA: /var/lib/postgresql/data/pgdata' "$COMPOSE_FILE"
+  echo "Updated PostgreSQL to store its database in the pgdata subdirectory."
+fi
+
+# Docker Composeのbind mount先となるデータ用フォルダーを作成する
+DATA_DIRECTORIES=(
+  ollama_data
+  open_webui_data
+  postgres_data
+  clickhouse_data
+  clickhouse_logs
+  rustfs_data
+  rustfs_logs
+)
+
+echo "Creating persistent data directories..."
+for directory in "${DATA_DIRECTORIES[@]}"; do
+  mkdir -p "${PROJECT_DIR}/${directory}"
+  echo "Created or reused ${PROJECT_DIR}/${directory}"
+done
+
+# ClickHouseのコンテナユーザーにデータディレクトリーを所有させる
+if command -v sudo >/dev/null 2>&1; then
+  sudo chown 101:101 "${PROJECT_DIR}/clickhouse_data" "${PROJECT_DIR}/clickhouse_logs"
+else
+  echo "Error: sudo is required to set ClickHouse directory ownership." >&2
+  exit 1
+fi
+
 # Docker Composeで全サービスをバックグラウンド起動する
 echo "Starting Docker Compose services..."
-docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d
+if ! docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d; then
+  echo "Error: Docker Compose failed to start services. Recent PostgreSQL logs:" >&2
+  if ! docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" logs --no-color --tail=100 postgres >&2; then
+    echo "Error: Could not retrieve PostgreSQL logs." >&2
+  fi
+  echo "Recent ClickHouse logs:" >&2
+  if ! docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" logs --no-color --tail=100 clickhouse >&2; then
+    echo "Error: Could not retrieve ClickHouse logs." >&2
+  fi
+  exit 1
+fi
 
 # Ollamaコンテナの起動を最大60秒待機する
 echo "Waiting for Ollama..."
@@ -452,3 +327,12 @@ show_summary
 #   で失敗。その結果clickhouseがunhealthyとなり、Langfuseの依存サービスも起動できなかった。
 #   シェルを介さないexec形式のclickhouse-client --query "SELECT 1"に変更し、
 #   実行中コンテナでクエリ成功を確認した。
+#
+# [0.2.4] 2026-12-30:
+# - PostgreSQL初期化: initdbがbind mount直下の隠しファイルを理由に初期化できないため、
+#   PGDATAをdata/pgdataに分離。既存の旧パス直下にPG_VERSIONがある場合は、
+#   データを誤って初期化しないよう移行案内を表示して停止する。
+#
+# - Git権限: Composeはpostgres_dataのNamed Volumeを使用しているため、
+#   リポジトリー内の同名ディレクトリーをPostgreSQLのUIDにchownする処理を削除。
+#   Gitのブランチ切り替え時に「cannot stat ... 許可がありません」となる問題を防ぐ。
