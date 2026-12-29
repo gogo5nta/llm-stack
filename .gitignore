@@ -14,10 +14,10 @@ venv.bak/
 docker-compose.yml
 
 # docker volumes folder
-ollama_data
-open_webui_data
-postgres_data
-clickhouse_data
-clickhouse_logs
-rustfs_data
-rustfs_logs
+ollama_data/
+open_webui_data/
+postgres_data/
+clickhouse_data/
+clickhouse_logs/
+rustfs_data/
+rustfs_logs/
