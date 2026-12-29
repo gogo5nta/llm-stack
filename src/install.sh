@@ -1,6 +1,6 @@
 #!/bin/bash
 # update 2026.12.29 23:00JST
-# version 0.2.2
+# version 0.2.3
 
 # エラー発生時に安全にスクリプトを停止する
 set -Eeuo pipefail
@@ -192,6 +192,39 @@ if [[ ! -f "$COMPOSE_FILE" || "$FORCE" == true ]]; then
 else
   echo "Kept existing ${COMPOSE_FILE}"
 fi
+
+# Docker Composeで使用する名前付きボリュームを事前に作成する
+DOCKER_VOLUMES=(
+  ollama_data
+  open_webui_data
+  postgres_data
+  clickhouse_data
+  clickhouse_logs
+  rustfs_data
+  rustfs_logs
+)
+
+echo "Creating Docker volumes..."
+for volume in "${DOCKER_VOLUMES[@]}"; do
+  docker volume create "$volume" >/dev/null
+  echo "Created or reused ${volume}"
+done
+
+# Docker Composeの永続データを管理するフォルダーをプロジェクト直下に作成する
+DATA_DIRECTORIES=(
+  open_webui_data
+  postgres_data
+  clickhouse_data
+  clickhouse_logs
+  rustfs_data
+  rustfs_logs
+)
+
+echo "Creating Docker volume directories..."
+for directory in "${DATA_DIRECTORIES[@]}"; do
+  mkdir -p "${PROJECT_DIR}/${directory}"
+  echo "Created or reused ${PROJECT_DIR}/${directory}"
+done
 
 # Docker Composeで全サービスをバックグラウンド起動する
 echo "Starting Docker Compose services..."
