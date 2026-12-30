@@ -16,21 +16,23 @@ services:
       - OLLAMA_FLASH_ATTENTION=1
       # KVキャッシュを8bit量子化し、コンテキスト用VRAMを節約
       - OLLAMA_KV_CACHE_TYPE=q8_0
-      # モデルをVRAMに15分間保持し、再読み込み待ちを削減
-      - OLLAMA_KEEP_ALIVE=15m
+      # モデルをVRAMに30分間保持し、再読み込み待ちを削減
+      - OLLAMA_KEEP_ALIVE=30m
       # 同時に読み込むモデルを1件に制限し、メモリ競合を防止
       - OLLAMA_MAX_LOADED_MODELS=1
+      # Ollamaのコンテキストを最大64kトークンに拡張し、長文の会話を可能
+      - OLLAMA_CONTEXT_LENGTH=65536      
     volumes:
       # モデルと設定を永続化
       - ./ollama_data:/root/.ollama
     # NVIDIA GPUを使用する場合はdeployセクションの値を有効化
     deploy:
-      # resources:
-      #   reservations:
-      #     devices:
-      #       - driver: nvidia
-      #         count: all
-      #         capabilities: [gpu]
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
   # Ollamaをバックエンドにするブラウザ型チャットUI
   open-webui:
@@ -125,7 +127,7 @@ services:
       PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
       # データベースファイルを永続化
-      - ./postgres_data:/var/lib/postgresql
+      - ./postgres_data:/var/lib/postgresql/data
     healthcheck:
       # PostgreSQLが接続を受け付けるまでヘルスチェック
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
