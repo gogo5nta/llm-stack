@@ -1,8 +1,9 @@
-# llm-stack
-Ollama + OpenCode + Open WebUI + Langfuse 連携構築
+# README.md for llm-stack
+<!-- encoding: utf-8 -->
 
-**更新日:** 2026/12/30 01:30JST
-**version:** 0.2.0
+***概要**: Ollama + OpenCode + Open WebUI + Langfuse 連携構築  
+**更新日:** 2026/12/30 18:00JST  
+**version:** 0.2.3  
 
 ---
 
