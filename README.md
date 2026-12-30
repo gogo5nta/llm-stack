@@ -9,7 +9,22 @@
 
 # 1. install
 
-> 初回、実行する場合
+> **事前にmakeやbuild-essentialをUbuntuに構築しておく事**
+
+```text
+# -------------------
+# for make and build-essential
+# -------------------
+echo "install make only"
+sudo apt update && sudo apt install -y make
+
+echo "install build-essential （gcc, make, etc.）"
+sudo apt update && sudo apt install -y build-essential
+```
+
+<br/>
+
+> **初回、実行する場合**
 
 ```bash
 # git clone
@@ -20,7 +35,6 @@ cd src
 
 # install
 bash ./install.sh
-
 ```
 
 LangfuseのS3互換オブジェクトストレージにはRustFSを使用し、`langfuse`バケットは起動時に自動作成されます。インストール後に接続先やDocker volumeを再表示するには、次を実行します。
@@ -28,6 +42,10 @@ LangfuseのS3互換オブジェクトストレージにはRustFSを使用し、`
 ```bash
 bash ./install.sh --info
 ```
+
+<BR>
+
+---
 
 # 2. docker Composeの使い方
 
@@ -41,6 +59,10 @@ docker compose up -d
 docker compose ps
 ```
 
+## 2.1 docker composeの主なコマンド
+
+> docker composeの主なコマンドを表示
+
 | コマンド | 用途 |
 | :--- | :--- |
 | `docker compose up -d` | サービスをバックグラウンドで起動。構成変更があれば該当サービスを再作成します。 |
@@ -49,6 +71,8 @@ docker compose ps
 | `docker compose logs -f clickhouse` | 指定したサービスのログを表示します。 |
 | `docker compose stop` | コンテナを停止します。データとコンテナは保持します。 |
 | `docker compose down` | コンテナとネットワークを削除します。プロジェクト内のデータフォルダーは保持します。 |
+
+## 2.2 docker compose上でのフォルダマウント
 
 データはDocker Named Volumeではなく、リポジトリ直下のフォルダーに保存されます。コンテナを削除してもフォルダー内のデータは残りますが、フォルダーを削除するとデータも失われます。
 
@@ -61,6 +85,57 @@ docker compose ps
 | `./clickhouse_logs` | `/var/log/clickhouse-server` |
 | `./rustfs_data` | `/data` |
 | `./rustfs_logs` | `/logs` |
+
+## 2.3 完了メッセージと次の操作（選択範囲）
+
+> 完了メッセージ
+
+```text
+Installation complete.
+
+Open:
+  Langfuse:    http://localhost:3000
+  Open WebUI:  http://localhost:8081
+  Ollama API:  http://localhost:11434
+
+Persistent data directories (host -> container):
+  ./ollama_data     -> /root/.ollama
+  ./open_webui_data -> /app/backend/data
+  ./postgres_data   -> /var/lib/postgresql/data (database files in pgdata/)
+  ./clickhouse_data -> /var/lib/clickhouse
+  ./clickhouse_logs -> /var/log/clickhouse-server
+  ./rustfs_data     -> /data
+  ./rustfs_logs     -> /logs
+
+Next:
+  1. Create the Langfuse account and project.
+  2. Issue public and secret API keys.
+  3. Add the keys to Open WebUI > Functions using host http://langfuse-web:3000.
+  4. For OpenCode, rerun with --public-key and --secret-key, or edit:
+```
+
+<BR>
+
+> **参考情報**
+
+- Open: localhost
+  - Langfuse:    http://localhost:3000
+  - Open WebUI:  http://localhost:8081
+  - Ollama API:  http://localhost:11434
+
+<BR>
+
+- Open: B760-PRO-RS (PC_NAME)
+  - Langfuse:    http://B760-PRO-RS:3000
+  - Open WebUI:  http://B760-PRO-RS:8081
+  - Ollama API:  http://B760-PRO-RS:11434
+
+<BR>
+
+## 2.4  既存のDocker Named Volumeからの移行およびPostgreSQL移行の手順
+
+<details>
+<summary><b>既存のDocker Named Volumeからの移行およびPostgreSQL移行の手順について（クリックして展開）</b></summary>
 
 既存のDocker Named Volumeを使っていた場合、その中のデータはフォルダーへ自動で移行されません。切替前にNamed Volumeのデータを対応するフォルダーへコピーしてください。旧データの確認には `docker volume inspect <volume名>` を使用できます。
 
@@ -96,55 +171,86 @@ PostgreSQLが`unhealthy`の場合はログで原因を確認してください�
 
 ClickHouseのヘルスチェックは起動直後の60秒間を猶予期間とし、`.env`で設定したユーザーとパスワードで接続します。
 
+</details>
 
-# 3. 完了メッセージと次の操作（選択範囲）を表示
+<BR>
 
-> 完了メッセージ
 
-```text
-Installation complete.
+# 3. Makefile
 
-Open:
-  Langfuse:    http://localhost:3000
-  Open WebUI:  http://localhost:8081
-  Ollama API:  http://localhost:11434
+Repositoryのトップで、以下のコマンドをサポート。
+詳細は、[261230_docker_compose_makefile_all_in_one.md](./docs/261230_docker_compose_Makefile/261230_docker_compose_makefile_all_in_one.md)を参照
 
-Persistent data directories (host -> container):
-  ./ollama_data     -> /root/.ollama
-  ./open_webui_data -> /app/backend/data
-  ./postgres_data   -> /var/lib/postgresql/data (database files in pgdata/)
-  ./clickhouse_data -> /var/lib/clickhouse
-  ./clickhouse_logs -> /var/log/clickhouse-server
-  ./rustfs_data     -> /data
-  ./rustfs_logs     -> /logs
+## 3.1 Makefileがサポートするコマンド
 
-Next:
-  1. Create the Langfuse account and project.
-  2. Issue public and secret API keys.
-  3. Add the keys to Open WebUI > Functions using host http://langfuse-web:3000.
-  4. For OpenCode, rerun with --public-key and --secret-key, or edit:
-  ```
+| コマンド | 内容 |
+| --- | --- |
+| `make help` | 利用可能なコマンド一覧を表示 <BR> （例: make [コマンド]） |
+| `make up` | コンテナをバックグラウンドで起動 (例: `make up ENV=proxy`) |
+| `make down` | コンテナを停止・削除 |
+| `make stop` | コンテナを停止 |
+| `make restart` | コンテナを再起動 |
+| `make ps` | 起動中のコンテナ一覧と状態を表示 |
+| `make dps` | 起動中のコンテナ一覧を簡易表示 |
+| `make logs` | 全サービスまたは指定サービスのログを表示 (例: `make logs S=ollama`) |
+| `make logs-service` | 必須引数付きで特定サービスのログを表示 (例: `make logs-service svc=langfuse-web`) |
+| `make config` | 展開後の docker compose 設定を確認 |
+| `make pull` | Ollamaモデルを取得 (例: `make pull MODEL=qwen3.5`) |
+| `make model-status` | Ollamaにロード・保存されているモデル一覧を確認 |
+| `make model-ps` | Ollamaにロードされているモデルの状態を確認 |
+| `make health` | 各サービス (Ollama / Open WebUI / Langfuse) の疎通確認 |
+| `make update-ca` | [プロキシ環境向け] Ollamaコンテナ内の社内ルート証明書を更新して再起動 |
+| `make clean` | コンテナとボリュームを完全削除（確認あり） |
 
-- Open:
-  - Langfuse:    http://localhost:3000
-  - Open WebUI:  http://localhost:8081
-  - Ollama API:  http://localhost:11434
+### 3.2 Makefileを用いた、基本的な実行コマンド例
 
-- Open: ※PC_NAME: B760-PRO-RS
-  - Langfuse:    http://B760-PRO-RS:3000
-  - Open WebUI:  http://B760-PRO-RS:8081
-  - Ollama API:  http://B760-PRO-RS:11434
+```bash
+# コマンド一覧を確認
+make
+
+# 自宅環境で起動し、モデルをダウンロードして疎通確認
+make up
+make pull
+make health
+
+# 会社のプロキシ環境で起動（設定展開結果の確認も含む）
+make config ENV=proxy
+make up ENV=proxy
+
+# 別モデルを取得・一覧確認
+make pull MODEL=llama3.2
+make model-status
+
+# 特定サービス（例: langfuse-web）のログだけ確認
+make logs S=langfuse-web
+```
+
+---
 
 # 4. 各コンテナ接続
 
-## 4.1 ollamaへ接続
+## 4.1 ollama
 
-> ターミナルで、以下のコマンドにより、docker コンテナ内へ
+### 4.1.1 ollama接続
+
+> **ターミナルで、以下のコマンドにより、docker コンテナ内へ**
 
 ```bash
 # ollama内のbashを起動
 docker exec -it ollama bash
 ```
+
+<BR>
+
+### 4.1.2 ollamaのモデル導入
+
+> **ollama pull [model]の実行**
+
+```bash
+docker exec -it ollama ollama pull [model]
+```
+
+<BR>
 
 # 5. 各バックアップ手順
 

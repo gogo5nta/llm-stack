@@ -152,23 +152,33 @@ COMPOSE_FILE="${PROJECT_DIR}/docker-compose.yml"
 # 環境変数ファイルがない場合、または--force指定時にランダムシークレットを生成する
 if [[ ! -f "$ENV_FILE" || "$FORCE" == true ]]; then
   cat >"$ENV_FILE" <<EOF
+# ==========================================
 # PostgreSQL
+# ==========================================
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=$(random_hex 24)
 POSTGRES_DB=langfuse
 
+# ==========================================
 # ClickHouse
+# ==========================================
 CLICKHOUSE_USER=clickhouse
 CLICKHOUSE_PASSWORD=$(random_hex 24)
 
+# ==========================================
 # Redis
+# ==========================================
 REDIS_AUTH=$(random_hex 24)
 
+# ==========================================
 # MinIO (S3 compatible storage)
+# ==========================================
 MINIO_ROOT_USER=minio
 MINIO_ROOT_PASSWORD=$(random_hex 24)
 
+# ==========================================
 # Langfuse authentication and encryption
+# ==========================================
 NEXTAUTH_SECRET=$(random_hex 32)
 SALT=$(random_hex 32)
 ENCRYPTION_KEY=$(random_hex 32)
