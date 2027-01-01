@@ -26,6 +26,8 @@ Hugging Face などから、以下の 2 つの GGUF ファイルをダウンロ�
 ## 1.1 hfでGGUFファイルを入手
 
 ```bash
+#!/bin/bash
+
 # 作業ディレクトリの作成と移動
 mkdir -p ~/muse-glimmer-2bit && cd ~/muse-glimmer-2bit
 
@@ -43,6 +45,8 @@ hf download AtomicChat/Muse-Glimmer-1.5-30B-GGUF \
 ## 1.2 curlでGGUFファイルを入手
 
 ```bash
+#!/bin/bash
+
 # 作業ディレクトリの作成と移動
 mkdir -p ~/muse-glimmer-2bit && cd ~/muse-glimmer-2bit
 
@@ -59,6 +63,34 @@ curl -L -C - -o dflash-Muse-Glimmer-1.5-30B-Q8_0.gguf \
 curl -L -C - -o mmproj-Muse-Glimmer-1.5-30B-BF16.gguf \
   https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF/resolve/main/mmproj-Muse-Glimmer-1.5-30B-Uncensored-BF16.gguf
 ```
+
+### 1.2.1 `curl -L -C - -o` コマンド解説
+
+`curl -L -C - -o Muse-Glimmer-1.5-30B-IQ2_M.gguf` は、大容量のAIモデルファイルを途中再開（レジューム）を有効にしながら、指定したファイル名でダウンロードするためのコマンドです。
+
+### 1.2.2 コマンド・オプション一覧
+
+| コマンド / オプション | 意味・役割 | 補足（なぜ必要か） |
+|---|---|---|
+| **`curl`** | URLを指定してデータをダウンロード・転送するコマンド | LinuxやmacOS、Windowsのターミナルで標準的に使われます。 |
+| **`-L`** (`--location`) | リダイレクト（転送）先に自動で追従する | Hugging Faceなどのモデル配布サイトでは、実体ファイルが別のCDNサーバーへ転送されることが多いため必須です。 |
+| **`-C -`** (`--continue-at -`) | ダウンロードが途中で切れた場合、続きから再開する | 数GB〜数十GBあるGGUFファイルのダウンロード中に通信が途切れても、最初からやり直さずに済みます。 |
+| **`-o`** (`--output`) | 保存するファイル名を指定する | このオプションがないと、ダウンロードしたバイナリデータがターミナル画面に直接表示されてしまいます。 |
+| **`Muse-Glimmer-1.5-30B-IQ2_M.gguf`** | ローカルに保存する際のファイル名 | 実際に実行する際は、この後ろにダウンロード元のURLをスペースで区切って記述します。 |
+
+### 1.2.3 実際の実行例
+
+コマンドの末尾に実際のダウンロードURL（`https://...`）を付けて実行します。
+
+```bash
+curl -L -C - -o Muse-Glimmer-1.5-30B-IQ2_M.gguf "https://huggingface.co..."
+```
+
+### 1.2.4 参考リンク
+
+* [curl 公式ドキュメント (Manpage)](https://curl.se)
+
+<BR>
 
 ## 1.3 参考
 
@@ -82,7 +114,8 @@ FROM ./Muse-Glimmer-1.5-30B-IQ2_M.gguf
 # 下書き役（DFlash-2 ドラフトモデル）
 DRAFT ./Muse-Glimmer-1.5-DFlash-2-Q8_0.gguf
 
-# 画像入力を使う場合のみコメントアウトを解除
+# 画像入力を使う場合のみコメントアウトを解除（※現在のOllamaバージョン(0.40.26)ではアダプター機能が制限されているため通常はコメントアウト）
+# 参考: [LoRAアダプタのGGUF変換とOllamaでの ADAPTER 動的適用](https://qiita.com/yam_dev/items/190371437a941a0fef0d)
 # ADAPTER ./mmproj-Muse-Glimmer-1.5-30B-BF16.gguf
 
 # Meta 推奨のサンプリング設定
