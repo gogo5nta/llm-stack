@@ -1,6 +1,6 @@
 # Makefile
-# update: 2026/12/30 20:20JST
-# version: 0.0.1
+# update: 2027/01/01 22:00JST
+# version: 0.0.3
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -16,11 +16,21 @@ endif
 # Docker Composeコマンドの定義
 COMPOSE := docker compose --env-file $(ENV_FILE)
 
+# ollamaコンテナの名前
+OLLAMA_CONTAINER_NAME := ollama
+
 # ollamaモデルの指定（デフォルト: qwen3.5）
-# MODEL ?= qwen3.5
 MODEL ?= qwen3.5
 
-.PHONY: help up down restart ps logs logs-service config pull model-status health update-ca clean
+# open webuiコンテナの名前
+OPEN_WEBUI_CONTAINER_NAME := open-webui
+
+# langfuseコンテナの名前
+LANGFUSE_CONTAINER_NAME := langfuse
+
+.PHONY: help up down stop restart ps ps_simple logs logs-service config ollama ollama_bash ollama_pull ollama_list ollama_ps health update-ca clean
+
+# --- docker compose コマンド ---
 
 help: ## 利用可能なコマンド一覧を表示
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -42,7 +52,7 @@ restart: ## コンテナを再起動
 ps: ## 起動中のコンテナ一覧と状態を表示
 	$(COMPOSE) ps
 
-dps: ## 起動中のコンテナ一覧を簡易表示
+ps_simple: ## 起動中のコンテナ一覧を簡易表示
 	docker ps --format "table {{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"
 
 logs: ## 全サービスまたは指定サービスのログを表示 (例: make logs S=ollama)
@@ -57,14 +67,24 @@ endif
 config: ## 展開後の docker compose 設定を確認
 	$(COMPOSE) config
 
-pull: ## Ollamaモデルを取得 (例: make pull MODEL=qwen3.5)
-	docker exec -it ollama ollama pull $(MODEL)
+# --- ollama関連 ---
 
-model-status: ## Ollamaにロード・保存されているモデル一覧を確認
-	docker exec -it ollama ollama list
+ollama: ## Ollamaコンテナに対して任意のollamaコマンドを実行 (例: make ollama args="run qwen3.5")
+	docker exec -it $(OLLAMA_CONTAINER_NAME) ollama $(args)
 
-model-ps: ## Ollamaにロードされているモデルの状態を確認
-	docker exec -it ollama ollama ps
+ollama_bash: ## Ollamaコンテナにbashでログイン
+	docker exec -it $(OLLAMA_CONTAINER_NAME) bash
+
+ollama_pull: ## Ollamaモデルを取得 (例: make ollama_pull MODEL=qwen3.5)
+	docker exec -it $(OLLAMA_CONTAINER_NAME) ollama pull $(MODEL)
+
+ollama_list: ## Ollamaにロード・保存されているモデル一覧を確認
+	docker exec -it $(OLLAMA_CONTAINER_NAME) ollama list
+
+ollama_ps: ## Ollamaにロードされているモデルの状態を確認
+	docker exec -it $(OLLAMA_CONTAINER_NAME) ollama ps
+
+# --- その他 ---
 
 health: ## 各サービス (Ollama / Open WebUI / Langfuse) の疎通確認
 	@echo "--- Ollama (11434) ---"
@@ -75,8 +95,8 @@ health: ## 各サービス (Ollama / Open WebUI / Langfuse) の疎通確認
 	@curl -sf http://localhost:3000/api/public/health >/dev/null && echo "OK" || echo "NG"
 
 update-ca: ## [プロキシ環境向け] Ollamaコンテナ内の社内ルート証明書を更新して再起動
-	docker exec -it ollama update-ca-certificates
-	$(COMPOSE) restart ollama
+	docker exec -it $(OLLAMA_CONTAINER_NAME) update-ca-certificates
+	$(COMPOSE) restart $(OLLAMA_CONTAINER_NAME)
 
 clean: ## コンテナとボリュームを完全削除（確認あり）
 	@read -p "すべてのコンテナとデータ(Ollama/DB等)を削除しますか？ [y/N]: " ans; \
