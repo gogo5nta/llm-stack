@@ -231,24 +231,32 @@ make logs S=langfuse-web
 
 ## 4.1 ollama
 
-### 4.1.1 ollama接続
-
-> **ターミナルで、以下のコマンドにより、docker コンテナ内へ**
+以下コマンドで、ollamaコンテナにbashで接続
 
 ```bash
-# ollama内のbashを起動
 docker exec -it ollama bash
 ```
 
-<BR>
+以下のollamaコマンドを実行
 
-### 4.1.2 ollamaのモデル導入
-
-> **ollama pull [model]の実行**
-
-```bash
-docker exec -it ollama ollama pull [model]
-```
+| コマンド | 用途・概要 |
+| --- | --- |
+| `ollama bash ` | bashでollamaのコンテナ接続
+| `ollama run <モデル名> [プロンプト]` | 対話チャットを開始（未取得なら自動DL、文を付けると単発実行） |
+| `ollama pull <モデル名>` | モデルをダウンロード・更新 |
+| `ollama list`（別名 `ls`） | 取得済みモデルの一覧・サイズ・更新日を表示 |
+| `ollama ps` | メモリ（VRAM/RAM）に載っているモデルやGPU/CPU配分を確認 |
+| `ollama stop <モデル名>` | モデルを即座にメモリから解放 |
+| `ollama rm <モデル名>` | モデルを削除（複数指定可） |
+| `ollama show <モデル名>` | アーキテクチャ、コンテキスト長、量子化、ライセンスなどを表示 |
+| `ollama create <名前> -f <ファイル>` | Modelfile などからカスタムモデルを作成 |
+| `ollama cp <元> <先>` | 別名を付けてモデルを複製 |
+| `ollama push <名前>` | [ollama.com](http://ollama.com/) へモデルを公開 |
+| `ollama serve` | APIサーバーを起動（通常はアプリやサービスが自動起動） |
+| `ollama launch <ツール>` | 対応する外部ツールをOllama連携で起動 |
+| `ollama signin` / `signout` | ollama.com へのサインイン／サインアウト |
+| `ollama -v` / `--version` | バージョン表示 |
+| `ollama help` / `-h` | コマンド一覧・ヘルプ表示 |
 
 <BR>
 
