@@ -239,6 +239,9 @@ docker exec -it ollama bash
 
 以下のollamaコマンドを実行
 
+<details>
+<summary><b>クリックでコマンド表示</b></summary>
+
 | コマンド | 用途・概要 |
 | --- | --- |
 | `ollama bash ` | bashでollamaのコンテナ接続
@@ -257,6 +260,12 @@ docker exec -it ollama bash
 | `ollama signin` / `signout` | ollama.com へのサインイン／サインアウト |
 | `ollama -v` / `--version` | バージョン表示 |
 | `ollama help` / `-h` | コマンド一覧・ヘルプ表示 |
+
+</details>
+
+## 4.2 ollamaでMakefileからモデルをcreate
+
+[参考_270101_ollama_model.md](docs/270101_ollama_model/270101_ollama_model.md)
 
 <BR>
 
