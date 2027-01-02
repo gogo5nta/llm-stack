@@ -348,7 +348,8 @@ VS Code の標準チャット／エージェント機能では、**Bring Your Ow
 
 1. VS Code でコマンドパレット（`Ctrl+Shift+P` / `Cmd+Shift+P`）を開き、**`Chat: Manage Language Models`** を実行。
 2. **Add Models** > **Custom Endpoint** を選択し、API Type に **Chat Completions** を指定。
-3. 開かれた `chatLanguageModels.json` に LiteLLM 用の設定を記述します。API キーには `.env` の `LITELLM_MASTER_KEY` の値そのもの（`sk-...`）を設定し、`Bearer ` は含めません。LiteLLM が要求する Bearer 認証ヘッダーを確実に送るため、`requestHeaders` を指定します。
+3. 開かれた `chatLanguageModels.json` に LiteLLM 用の設定を記述します。API キーには `.env` の `LITELLM_MASTER_KEY` の値そのもの（`sk-...`）を設定し、`Bearer ` は含めません。
+4. **models内のid**は、**litellm_config.yml内のmodelと同じ値**を記述
 
 ```json
 [
@@ -365,21 +366,18 @@ VS Code の標準チャット／エージェント機能では、**Bring Your Ow
         "toolCalling": true,
         "vision": false,
         "maxInputTokens": 57344,
-        "maxOutputTokens": 6592,
-        "requestHeaders": {
-          "Authorization": "Bearer ${apiKey}"
-        }
+        "maxOutputTokens": 6592
       }
     ]
   }
 ]
 ```
 
-`${input:litellmMasterKey}` は VS Code がキー入力を求めるための変数です。すでに UI で API キーを登録済みの場合は、`apiKey` をキー本体に置き換えてください。`requestHeaders` の `Authorization` 指定により VS Code の既定認証ヘッダーを上書きします。
+`${input:litellmMasterKey}` は VS Code がキー入力を求めるための変数です。すでに UI で API キーを登録済みの場合は、`apiKey` をキー本体に置き換えてください。
 
 - **ポイント**: エージェントセッション（Agent Mode）でモデルを選択肢に表示するには `"toolCalling": true` が必須です。また、タイトル生成などのバックグラウンド処理もローカル化したい場合は、VS Code 設定で `chat.utilityModel` / `chat.utilitySmallModel` / `chat.byokUtilityModelDefault` を調整します。なお、Copilot のインライン補完（Tab 補完）自体はローカルモデル非対応です。
 
-`401` / `Malformed API Key` が発生する場合は、`requestHeaders.Authorization` が `Bearer ` で始まり、その後ろに正しい `LITELLM_MASTER_KEY` が続くことを確認してください。`.env` を変更した場合は LiteLLM コンテナを再作成します。
+`.env` を変更した場合は LiteLLM コンテナを再作成します。
 
 ```bash
 docker compose up -d --force-recreate litellm

@@ -119,7 +119,38 @@ VS Code の Custom Endpoint では、この値を `apiKey` に設定し、モデ
 
 ### 2.4.1 VSCodeで呼び出す例
 
+[270102_LiteLLM_Proxy.md](docs/270102_langfuse_vscode_LiteLLM/270102_LiteLLM_Proxy.md)を参照
 
+```json
+[
+  {
+    "name": "LiteLLM Proxy Local",
+    "vendor": "customendpoint",
+    "apiKey": "${input:chat.lm.secret.3ae28723}",
+    "apiType": "chat-completions",
+    "models": [
+      {
+        "id": "ollama_chat/qwen3-coder-16k:latest",
+        "name": "qwen3-coder-16k:latest",
+        "url": "http://localhost:4000/v1/chat/completions",
+        "toolCalling": true,
+        "vision": true,
+        "maxInputTokens": 128000,
+        "maxOutputTokens": 16000
+      },
+      {
+        "id": "ollama_chat/llm-jp-4.2-8b-64k:latest",
+        "name": "llm-jp-4.2-8b-64k:latest",
+        "url": "http://localhost:4000/v1/chat/completions",
+        "toolCalling": true,
+        "vision": true,
+        "maxInputTokens": 128000,
+        "maxOutputTokens": 16000
+      }
+    ]
+  }
+]
+```
 
 ## 2.5 OpenCode の連携設定（ホストPC側）
 
