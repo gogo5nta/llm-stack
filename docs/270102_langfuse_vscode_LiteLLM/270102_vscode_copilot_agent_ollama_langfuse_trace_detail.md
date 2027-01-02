@@ -62,6 +62,8 @@ services:
       - ./litellm_config.yml:/app/config.yaml
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     environment:
+      # LiteLLM Proxyのマスターキー（.envで管理し、Gitには登録しません）
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
       # Langfuseのダッシュボード（http://localhost:3000）で発行したAPIキーを設定
       LANGFUSE_PUBLIC_KEY: "pk-lf-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
       LANGFUSE_SECRET_KEY: "sk-lf-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
@@ -70,6 +72,12 @@ services:
     depends_on:
       - ollama
       - langfuse-web
+```
+
+リポジトリのルートにある `.env` に、マスターキーを設定します。新しいキーを生成する場合は、次のコマンドを使用できます。
+
+```bash
+printf '\nLITELLM_MASTER_KEY=sk-%s\n' "$(openssl rand -hex 32)" >> .env
 ```
 
 ※もしOllamaとLangfuseを別々の docker-compose.yml で起動している場合は、litellm コンテナが両方と通信できるよう、外部ネットワーク（networks:）で同じブリッジネットワークに参加させてください。
@@ -87,7 +95,7 @@ VS Codeを開き、チャットパネルのモデル選択メニューから 「
 1. Provider / Type. OpenAI Compatible（カスタムOpenAI互換）を選択
 2. Display Name / Model Name. ollama-agent<BR>（litellm_config.yaml の model_name と一致させる）
 3. Base URL. http://localhost:4000/v1
-4. API Key. 任意のダミー文字列（例：sk-dummy）
+4. API Key. `.env` に設定した `LITELLM_MASTER_KEY` の値（例：`sk-...`）
 
 <BR>
 

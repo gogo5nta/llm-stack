@@ -1,6 +1,6 @@
 #!/bin/bash
-# update 2027.01.02 19:30JST
-# version 0.2.5
+# update 2027.01.02 21:00JST
+# version 0.2.6
 
 # エラー発生時に安全にスクリプトを停止する
 set -Eeuo pipefail
@@ -45,6 +45,7 @@ Open:
   Langfuse:    http://localhost:3000
   Open WebUI:  http://localhost:8081
   Ollama API:  http://localhost:11434
+  Litellm:     http://localhost:4000
 
 Persistent data directories (host -> container):
   ./ollama_data     -> /root/.ollama
@@ -191,10 +192,25 @@ ENCRYPTION_KEY=$(random_hex 32)
 LANGFUSE_PUBLIC_KEY=${PUBLIC_KEY}
 LANGFUSE_SECRET_KEY=${SECRET_KEY}
 LANGFUSE_HOST="http://langfuse-web:3000"
+
+# ==========================================
+# LiteLLM Proxy authentication
+# Replace with a unique secret, for example: sk-<output of openssl rand -hex 32>
+# ==========================================
 EOF
   echo "Created ${ENV_FILE}"
 else
   echo "Kept existing ${ENV_FILE}"
+fi
+
+# LiteLLM Proxy always requires an authentication key; preserve an existing non-empty key
+if ! grep -q '^LITELLM_MASTER_KEY=.' "$ENV_FILE"; then
+  if grep -q '^LITELLM_MASTER_KEY=' "$ENV_FILE"; then
+    sed -i "s|^LITELLM_MASTER_KEY=.*|LITELLM_MASTER_KEY=sk-$(random_hex 32)|" "$ENV_FILE"
+  else
+    printf '\nLITELLM_MASTER_KEY=sk-%s\n' "$(random_hex 32)" >>"$ENV_FILE"
+  fi
+  echo "Generated LITELLM_MASTER_KEY in ${ENV_FILE}"
 fi
 
 # APIキー指定時は既存の.envもLiteLLM用設定へ反映する
@@ -405,3 +421,11 @@ show_summary
 #   --modelで指定したOllamaモデルをollama_chatプレフィックス付きで設定する。
 # - Langfuse連携: --public-keyと--secret-keyを.envへ反映し、
 #   Docker内部のLangfuseホスト情報とともにLiteLLMコンテナへ渡す。
+#
+# [0.2.6] 2027-01-02:
+# - LiteLLM認証: LiteLLM Proxyの必須認証キーを.envへ設定し、
+#   新規生成時はLITELLM_MASTER_KEYを自動生成するようにした。
+# - 認証キー保持: 既存の.envに有効なLITELLM_MASTER_KEYがある場合は
+#   上書きせず、空または未設定の場合のみ新しいキーを生成する。
+# - 接続先表示: インストール完了メッセージにLiteLLMのエンドポイント
+#   http://localhost:4000を追加した。

@@ -100,6 +100,20 @@ Secret Key : sk-xxxxxxxx　　※2.2で発行したキー
 
 [270102_vscode_copilot_agent_ollama_langfuse_trace_detail.md](docs/270102_langfuse_vscode_LiteLLM/270102_vscode_copilot_agent_ollama_langfuse_trace_detail.md)<BR>を参考に、litellm_config.ymlを修正
 
+LiteLLM Proxyの起動にはマスターキーが必要です。`src/install.sh` は `.env` にキーがない場合、自動でランダムなキーを生成します。既存の `.env` に手動で設定する場合は、リポジトリのルートで次を実行してください（キーはGitに登録しないでください）。
+
+```bash
+printf '\nLITELLM_MASTER_KEY=sk-%s\n' "$(openssl rand -hex 32)" >> .env
+```
+
+既存の `docker-compose.yml` を使う場合は、`litellm` サービスの `environment` に次の設定が必要です。
+
+```yaml
+LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
+```
+
+VS CodeなどのクライアントからProxyを利用するときは、この値をAPIキーとして設定します。
+
 ## 2.5 OpenCode の連携設定（ホストPC側）
 
 ホストPCの `~/.config/opencode/` 配下に2つの設定ファイルを作成・編集します。
@@ -162,6 +176,16 @@ docker compose ps
 | `docker compose stop` | コンテナを停止します。データとコンテナは保持します。 |
 | `docker compose down` | コンテナとネットワークを削除します。プロジェクト内のデータフォルダーは保持します。 |
 
+<BR>
+
+> docker compose logsの例: litellmのログの末端から100行取得
+
+```bash
+# docker compose logsの例: litellmのログの末端から100行取得
+docker compose logs --tail=100 litellm
+```
+
+
 ## 3.2 docker compose上でのフォルダマウント
 
 データはDocker Named Volumeではなく、リポジトリ直下のフォルダーに保存されます。コンテナを削除してもフォルダー内のデータは残りますが、フォルダーを削除するとデータも失われます。
@@ -212,6 +236,7 @@ Next:
   - Langfuse:    http://localhost:3000
   - Open WebUI:  http://localhost:8081
   - Ollama API:  http://localhost:11434
+  - Litellm:     http://localhost:4000
 
 <BR>
 
@@ -219,6 +244,7 @@ Next:
   - Langfuse:    http://B760-PRO-RS:3000
   - Open WebUI:  http://B760-PRO-RS:8081
   - Ollama API:  http://B760-PRO-RS:11434
+  - Litellm:     http://B760-PRO-RS:4000
 
 <BR>
 
