@@ -1,0 +1,13 @@
+model_list:
+  - model_name: ollama-agent  # VS Code側で指定するモデル表示名
+    litellm_params:
+      # 実際に使用するOllamaのモデル名（ollama_chat/ を付けるとツール呼び出しの互換性が高まります）
+      model: ollama_chat/qwen3-coder:30b
+      # Docker Compose内のOllamaサービス名を指定
+      api_base: http://ollama:11434
+
+litellm_settings:
+  success_callback: ["langfuse"]
+  failure_callback: ["langfuse"]
+  # AgentモードのTool Callsや引数を欠落なくLangfuseへ送る設定
+  drop_params: true

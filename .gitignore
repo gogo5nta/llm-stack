@@ -24,3 +24,6 @@ clickhouse_data/
 clickhouse_logs/
 rustfs_data/
 rustfs_logs/
+
+# liteLLM
+litellm_config.yml
