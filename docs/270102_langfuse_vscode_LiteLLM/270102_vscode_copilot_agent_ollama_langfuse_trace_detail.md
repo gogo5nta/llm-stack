@@ -80,6 +80,8 @@ services:
 printf '\nLITELLM_MASTER_KEY=sk-%s\n' "$(openssl rand -hex 32)" >> .env
 ```
 
+このリポジトリの `src/install.sh` は、`.env` に `LITELLM_MASTER_KEY` が未設定または空の場合、ランダムなキーを自動生成します。既存のキーがある場合は保持されます。キーを Git に登録しないでください。
+
 ※もしOllamaとLangfuseを別々の docker-compose.yml で起動している場合は、litellm コンテナが両方と通信できるよう、外部ネットワーク（networks:）で同じブリッジネットワークに参加させてください。
 
 設定後、以下のコマンドでLiteLLMコンテナを起動します。
@@ -90,12 +92,42 @@ docker compose up -d litellm
 
 # 3. VS Code（GitHub Copilot Chat）側の BYOK 設定
 
-VS Codeを開き、チャットパネルのモデル選択メニューから 「Manage Models...」（BYOK設定）を開いてプロバイダを追加します。
+VS Code のコマンドパレットから **Chat: Manage Language Models** を実行し、**Add Models > Custom Endpoint** を選択します。API Type は **Chat Completions** にします。
+生成された `chatLanguageModels.json` の設定で、API キーには `.env` の `LITELLM_MASTER_KEY` の値そのものを指定します（`sk-...`。`Bearer ` は付けません）。
+LiteLLM が期待する Bearer 認証ヘッダーを確実に送るため、モデルの `requestHeaders` も明示します。
 
-1. Provider / Type. OpenAI Compatible（カスタムOpenAI互換）を選択
-2. Display Name / Model Name. ollama-agent<BR>（litellm_config.yaml の model_name と一致させる）
-3. Base URL. http://localhost:4000/v1
-4. API Key. `.env` に設定した `LITELLM_MASTER_KEY` の値（例：`sk-...`）
+```json
+[
+  {
+    "name": "LiteLLM Proxy (Local)",
+    "vendor": "customendpoint",
+    "apiKey": "${input:litellmMasterKey}",
+    "apiType": "chat-completions",
+    "models": [
+      {
+        "id": "ollama-agent",
+        "name": "ollama-agent",
+        "url": "http://localhost:4000/v1/chat/completions",
+        "toolCalling": true,
+        "vision": false,
+        "maxInputTokens": 57344,
+        "maxOutputTokens": 6592,
+        "requestHeaders": {
+          "Authorization": "Bearer ${apiKey}"
+        }
+      }
+    ]
+  }
+]
+```
+
+`${input:litellmMasterKey}` は VS Code がキー入力を求めるための変数です。すでに UI で API キーを登録済みの場合は、`apiKey` の値をそのキー本体に置き換えてください。`requestHeaders` に `Authorization` を指定すると VS Code の既定認証ヘッダーを上書きします。
+
+この設定で引き続き `401` / `Malformed API Key` が発生する場合は、VS Code の `chatLanguageModels.json` を確認し、`requestHeaders.Authorization` が `Bearer ` で始まり、その後ろに正しい `LITELLM_MASTER_KEY` が続くことを確認してください。`.env` を変更した場合は LiteLLM コンテナを再作成します。
+
+```bash
+docker compose up -d --force-recreate litellm
+```
 
 <BR>
 

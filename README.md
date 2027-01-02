@@ -112,7 +112,14 @@ printf '\nLITELLM_MASTER_KEY=sk-%s\n' "$(openssl rand -hex 32)" >> .env
 LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
 ```
 
-VS CodeなどのクライアントからProxyを利用するときは、この値をAPIキーとして設定します。
+VS Code の Custom Endpoint では、この値を `apiKey` に設定し、モデルの `requestHeaders` に
+`"Authorization": "Bearer ${apiKey}"` を指定してください。`apiKey` にはキー本体（`sk-...`）だけを設定し、
+`Bearer ` は含めません。これにより LiteLLM が要求する Authorization ヘッダー形式で送信されます。
+設定例は[VS Code の LiteLLM 接続手順](docs/270102_langfuse_vscode_LiteLLM/270102_vscode_copilot_agent_ollama_langfuse_trace_detail.md)を参照してください。
+
+### 2.4.1 VSCodeで呼び出す例
+
+
 
 ## 2.5 OpenCode の連携設定（ホストPC側）
 
