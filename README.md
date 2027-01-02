@@ -75,7 +75,7 @@ bash ./install.sh --info
    * Public Key (`pk-lf-...`)
    * Secret Key (`sk-lf-...`)
 
-## 2.3 Open WebUI の連携設定 (`http://localhost:8080`)
+## 2.3 Open WebUI の連携設定
 
 1. ブラウザで、OpenWebUIの`http://localhost:8081` にアクセス
 
@@ -96,7 +96,11 @@ Secret Key : sk-xxxxxxxx　　※2.2で発行したキー
 
 4. トークン数を正確に記録するため、モデル設定の **Capabilities > Usage** にチェックを入れます。
 
-## 2.4: OpenCode の連携設定（ホストPC側）
+## 2.4 LiteLLM の設定
+
+[270102_vscode_copilot_agent_ollama_langfuse_trace_detail.md](docs/270102_langfuse_vscode_LiteLLM/270102_vscode_copilot_agent_ollama_langfuse_trace_detail.md)<BR>を参考に、litellm_config.ymlを修正
+
+## 2.5 OpenCode の連携設定（ホストPC側）
 
 ホストPCの `~/.config/opencode/` 配下に2つの設定ファイルを作成・編集します。
 
