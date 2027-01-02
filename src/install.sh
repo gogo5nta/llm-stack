@@ -1,6 +1,6 @@
 #!/bin/bash
-# update 2026.12.30 01:29JST
-# version 0.2.4
+# update 2027.01.02 21:00JST
+# version 0.2.6
 
 # エラー発生時に安全にスクリプトを停止する
 set -Eeuo pipefail
@@ -11,6 +11,7 @@ PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 OPENCODE_DIR="${HOME}/.config/opencode"
 OPENCODE_CONFIG="${OPENCODE_DIR}/opencode.json"
 LANGFUSE_CONFIG="${OPENCODE_DIR}/opencode-langfuse.json"
+LITELLM_CONFIG="${PROJECT_DIR}/litellm_config.yml"
 
 # デフォルト設定とコマンドライン引数を保持する
 MODEL="qwen3.5"
@@ -44,6 +45,7 @@ Open:
   Langfuse:    http://localhost:3000
   Open WebUI:  http://localhost:8081
   Ollama API:  http://localhost:11434
+  Litellm:     http://localhost:4000
 
 Persistent data directories (host -> container):
   ./ollama_data     -> /root/.ollama
@@ -148,6 +150,7 @@ random_hex() {
 # 生成対象ファイルのパスを設定する
 ENV_FILE="${PROJECT_DIR}/.env"
 COMPOSE_FILE="${PROJECT_DIR}/docker-compose.yml"
+LITELLM_CONFIG="${PROJECT_DIR}/litellm_config.yml"
 
 # 環境変数ファイルがない場合、または--force指定時にランダムシークレットを生成する
 if [[ ! -f "$ENV_FILE" || "$FORCE" == true ]]; then
@@ -182,11 +185,43 @@ MINIO_ROOT_PASSWORD=$(random_hex 24)
 NEXTAUTH_SECRET=$(random_hex 32)
 SALT=$(random_hex 32)
 ENCRYPTION_KEY=$(random_hex 32)
+
+# ==========================================
+# Langfuse API Keys for LiteLLM Proxy
+# ==========================================
+LANGFUSE_PUBLIC_KEY=${PUBLIC_KEY}
+LANGFUSE_SECRET_KEY=${SECRET_KEY}
+LANGFUSE_HOST="http://langfuse-web:3000"
+
+# ==========================================
+# LiteLLM Proxy authentication
+# Replace with a unique secret, for example: sk-<output of openssl rand -hex 32>
+# ==========================================
 EOF
   echo "Created ${ENV_FILE}"
 else
   echo "Kept existing ${ENV_FILE}"
 fi
+
+# LiteLLM Proxy always requires an authentication key; preserve an existing non-empty key
+if ! grep -q '^LITELLM_MASTER_KEY=.' "$ENV_FILE"; then
+  if grep -q '^LITELLM_MASTER_KEY=' "$ENV_FILE"; then
+    sed -i "s|^LITELLM_MASTER_KEY=.*|LITELLM_MASTER_KEY=sk-$(random_hex 32)|" "$ENV_FILE"
+  else
+    printf '\nLITELLM_MASTER_KEY=sk-%s\n' "$(random_hex 32)" >>"$ENV_FILE"
+  fi
+  echo "Generated LITELLM_MASTER_KEY in ${ENV_FILE}"
+fi
+
+# APIキー指定時は既存の.envもLiteLLM用設定へ反映する
+if [[ -n "$PUBLIC_KEY" && -n "$SECRET_KEY" ]]; then
+  sed -i \
+    -e "s|^LANGFUSE_PUBLIC_KEY=.*|LANGFUSE_PUBLIC_KEY=${PUBLIC_KEY}|" \
+    -e "s|^LANGFUSE_SECRET_KEY=.*|LANGFUSE_SECRET_KEY=${SECRET_KEY}|" \
+    "$ENV_FILE"
+fi
+grep -Fq 'LANGFUSE_HOST=' "$ENV_FILE" \
+  || printf '\nLANGFUSE_HOST="http://langfuse-web:3000"\n' >>"$ENV_FILE"
 
 # Composeファイルがない場合、または--force指定時に構成を生成する
 if [[ ! -f "$COMPOSE_FILE" || "$FORCE" == true ]]; then
@@ -202,6 +237,23 @@ if [[ ! -f "$COMPOSE_FILE" || "$FORCE" == true ]]; then
 else
   echo "Kept existing ${COMPOSE_FILE}"
 fi
+
+# Litellm設定ファイルがない場合、または--force指定時に構成を生成する
+if [[ ! -f "$LITELLM_CONFIG" || "$FORCE" == true ]]; then
+  LITELLM_TEMPLATE="${PROJECT_DIR}/src/temp.litellm_config.yml"
+  [[ -f "$LITELLM_TEMPLATE" ]] || {
+    echo "Error: Litellm template not found: ${LITELLM_TEMPLATE}" >&2
+    exit 1
+  }
+  if [[ "$LITELLM_TEMPLATE" != "$LITELLM_CONFIG" ]]; then
+    cp "$LITELLM_TEMPLATE" "$LITELLM_CONFIG"
+  fi
+  sed -i "s|model: ollama_chat/.*|model: ollama_chat/${MODEL}|;" "$LITELLM_CONFIG"
+  echo "Created ${LITELLM_CONFIG}"
+else
+  echo "Kept existing ${LITELLM_CONFIG}"
+fi
+
 
 # PostgreSQLのデータをbind mount内のサブディレクトリーに保存する
 if ! grep -Fq 'PGDATA: /var/lib/postgresql/data/pgdata' "$COMPOSE_FILE" \
@@ -361,3 +413,19 @@ show_summary
 # - Git権限: Composeはpostgres_dataのNamed Volumeを使用しているため、
 #   リポジトリー内の同名ディレクトリーをPostgreSQLのUIDにchownする処理を削除。
 #   Gitのブランチ切り替え時に「cannot stat ... 許可がありません」となる問題を防ぐ。
+#
+# [0.2.5] 2027-01-02:
+# - LiteLLM連携: VS Code Copilot ChatのAgentモードからOllamaへ接続する
+#   litellmサービスとlitellm_config.ymlをComposeへ追加した。
+# - LiteLLM設定生成: インストーラーがlitellm_config.ymlを生成し、
+#   --modelで指定したOllamaモデルをollama_chatプレフィックス付きで設定する。
+# - Langfuse連携: --public-keyと--secret-keyを.envへ反映し、
+#   Docker内部のLangfuseホスト情報とともにLiteLLMコンテナへ渡す。
+#
+# [0.2.6] 2027-01-02:
+# - LiteLLM認証: LiteLLM Proxyの必須認証キーを.envへ設定し、
+#   新規生成時はLITELLM_MASTER_KEYを自動生成するようにした。
+# - 認証キー保持: 既存の.envに有効なLITELLM_MASTER_KEYがある場合は
+#   上書きせず、空または未設定の場合のみ新しいキーを生成する。
+# - 接続先表示: インストール完了メッセージにLiteLLMのエンドポイント
+#   http://localhost:4000を追加した。

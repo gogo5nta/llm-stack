@@ -7,7 +7,30 @@
 
 ---
 
-# 1. install
+# 1. 全体アーキテクチャ
+
+クライアント（OpenCode / Open WebUI）ごとにLangfuseへのトレース送信ルートを分ける設計です。
+
+```text
+[OpenCode (ホストPC)] ──(1. Ollama接続: localhost:11434)──> [Ollama (Docker)]
+       │
+       └──(2. 公式プラグイン: localhost:3000)──────┐
+                                                 ├──> [Langfuse v3 (Docker)]
+[Open WebUI (Docker)] ──(3. Filter機能: langfuse-web:3000)─┘
+       │
+       └──(4. Ollama接続: ollama:11434)────────────> [Ollama (Docker)]
+
+[VS Code (Copilot Chat Agent)] ──(http://localhost:4000/v1)──> [LiteLLM Proxy コンテナ (ポート 4000)]
+                                                                      ├──▶ [Ollama コンテナ (http://ollama:11434)]
+                                                                      └──▶ [Langfuse Web コンテナ (http://langfuse-web:3000)]
+```
+
+* **OpenCode**: `@langfuse/opencode-observability-plugin` を使用し、ホスト側から `localhost:3000` へトレースを送信。
+* **Open WebUI**: Filter機能（Valve設定）を使用し、Docker内部ネットワーク経由で `http://langfuse-web:3000` へトレースを送信。
+
+# 2. 環境構築
+
+## 2.1 install
 
 > **事前にmakeやbuild-essentialをUbuntuに構築しておく事**
 
@@ -43,11 +66,130 @@ LangfuseのS3互換オブジェクトストレージにはRustFSを使用し、`
 bash ./install.sh --info
 ```
 
-<BR>
+<br/>
+
+## 2.2 LangfuseのAPIキー発行
+
+1. ブラウザで、Langfuseの `http://localhost:3000` にアクセスし、<BR>アカウントとプロジェクトを作成。
+2. **Project Settings > API Keys** から以下のキーを発行。
+   * Public Key (`pk-lf-...`)
+   * Secret Key (`sk-lf-...`)
+
+## 2.3 Open WebUI の連携設定
+
+1. ブラウザで、OpenWebUIの`http://localhost:8081` にアクセス
+
+2. Open WebUIの「管理者パネル > 関数（Functions または Pipelines）」から<BR>Langfuse用のFilter Functionを追加・有効化。
+
+- Filter関数は、[langfuse_v3_filter_pipeline.py](https://github.com/open-webui/pipelines/blob/039f9c54f8e9f9bcbabde02c2c853e80d25c79e4/examples/filters/langfuse_v3_filter_pipeline.py)をコピー
+  - [参考: Langfuse Integration with OpenWebUI](https://langfuse.com/integrations/no-code/openwebui)
+
+3. FilterのValve設定に以下を入力。
+
+```text
+# OpwnWebUI > 管理者パネル > 関数 > 歯車 > バルブ(Valuve)の設定
+Public Key : pk-xxxxxxxx　　※2.2で発行したキー
+Secret Key : sk-xxxxxxxx　　※2.2で発行したキー
+      Host : http://langfuse-web:3000
+ ※【注意】Dockerコンテナ間通信のため、Hostは **`localhost` ではなくサービス名**を指定
+```
+
+4. トークン数を正確に記録するため、モデル設定の **Capabilities > Usage** にチェックを入れます。
+
+## 2.4 LiteLLM の設定
+
+[270102_vscode_copilot_agent_ollama_langfuse_trace_detail.md](docs/270102_langfuse_vscode_LiteLLM/270102_vscode_copilot_agent_ollama_langfuse_trace_detail.md)<BR>を参考に、litellm_config.ymlを修正
+
+LiteLLM Proxyの起動にはマスターキーが必要です。`src/install.sh` は `.env` にキーがない場合、自動でランダムなキーを生成します。既存の `.env` に手動で設定する場合は、リポジトリのルートで次を実行してください（キーはGitに登録しないでください）。
+
+```bash
+printf '\nLITELLM_MASTER_KEY=sk-%s\n' "$(openssl rand -hex 32)" >> .env
+```
+
+既存の `docker-compose.yml` を使う場合は、`litellm` サービスの `environment` に次の設定が必要です。
+
+```yaml
+LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
+```
+
+VS Code の Custom Endpoint では、この値を `apiKey` に設定し、モデルの `requestHeaders` に
+`"Authorization": "Bearer ${apiKey}"` を指定してください。`apiKey` にはキー本体（`sk-...`）だけを設定し、
+`Bearer ` は含めません。これにより LiteLLM が要求する Authorization ヘッダー形式で送信されます。
+設定例は[VS Code の LiteLLM 接続手順](docs/270102_langfuse_vscode_LiteLLM/270102_vscode_copilot_agent_ollama_langfuse_trace_detail.md)を参照してください。
+
+### 2.4.1 VSCodeで呼び出す例
+
+[270102_LiteLLM_Proxy.md](docs/270102_langfuse_vscode_LiteLLM/270102_LiteLLM_Proxy.md)を参照
+
+```json
+[
+  {
+    "name": "LiteLLM Proxy Local",
+    "vendor": "customendpoint",
+    "apiKey": "${input:chat.lm.secret.3ae28723}",
+    "apiType": "chat-completions",
+    "models": [
+      {
+        "id": "ollama_chat/qwen3-coder-16k:latest",
+        "name": "qwen3-coder-16k:latest",
+        "url": "http://localhost:4000/v1/chat/completions",
+        "toolCalling": true,
+        "vision": true,
+        "maxInputTokens": 128000,
+        "maxOutputTokens": 16000
+      },
+      {
+        "id": "ollama_chat/llm-jp-4.2-8b-64k:latest",
+        "name": "llm-jp-4.2-8b-64k:latest",
+        "url": "http://localhost:4000/v1/chat/completions",
+        "toolCalling": true,
+        "vision": true,
+        "maxInputTokens": 128000,
+        "maxOutputTokens": 16000
+      }
+    ]
+  }
+]
+```
+
+## 2.5 OpenCode の連携設定（ホストPC側）
+
+ホストPCの `~/.config/opencode/` 配下に2つの設定ファイルを作成・編集します。
+
+* **`~/.config/opencode/opencode.json`**
+  ```json
+  {
+    "$schema": "https://opencode.ai/config.json",
+    "plugin": ["@langfuse/opencode-observability-plugin@latest"],
+    "provider": {
+      "ollama": {
+        "npm": "@ai-sdk/openai-compatible",
+        "options": {
+          "baseURL": "http://localhost:11434/v1"
+        },
+        "models": {
+          "qwen3.5": {
+            "name": "qwen3.5"
+          }
+        }
+      }
+    }
+  }
+  ```
+
+* **`~/.config/opencode/opencode-langfuse.json`**
+  ```json
+  {
+    "publicKey": "pk-lf-xxxxxxxx",
+    "secretKey": "sk-lf-xxxxxxxx",
+    "baseUrl": "http://localhost:3000",
+    "environment": "opencode-local"
+  }
+  ```
 
 ---
 
-# 2. docker Composeの使い方
+# 3. docker Composeの使い方
 
 `docker-compose.yml` があるリポジトリのルートで実行します。PC再起動後にサービスを起動する場合は、次のコマンドを実行します。
 
@@ -59,7 +201,7 @@ docker compose up -d
 docker compose ps
 ```
 
-## 2.1 docker composeの主なコマンド
+## 3.1 docker composeの主なコマンド
 
 > docker composeの主なコマンドを表示
 
@@ -72,7 +214,17 @@ docker compose ps
 | `docker compose stop` | コンテナを停止します。データとコンテナは保持します。 |
 | `docker compose down` | コンテナとネットワークを削除します。プロジェクト内のデータフォルダーは保持します。 |
 
-## 2.2 docker compose上でのフォルダマウント
+<BR>
+
+> docker compose logsの例: litellmのログの末端から100行取得
+
+```bash
+# docker compose logsの例: litellmのログの末端から100行取得
+docker compose logs --tail=100 litellm
+```
+
+
+## 3.2 docker compose上でのフォルダマウント
 
 データはDocker Named Volumeではなく、リポジトリ直下のフォルダーに保存されます。コンテナを削除してもフォルダー内のデータは残りますが、フォルダーを削除するとデータも失われます。
 
@@ -86,7 +238,7 @@ docker compose ps
 | `./rustfs_data` | `/data` |
 | `./rustfs_logs` | `/logs` |
 
-## 2.3 完了メッセージと次の操作（選択範囲）
+## 3.3 完了メッセージと次の操作（選択範囲）
 
 > 完了メッセージ
 
@@ -122,6 +274,7 @@ Next:
   - Langfuse:    http://localhost:3000
   - Open WebUI:  http://localhost:8081
   - Ollama API:  http://localhost:11434
+  - Litellm:     http://localhost:4000
 
 <BR>
 
@@ -129,10 +282,11 @@ Next:
   - Langfuse:    http://B760-PRO-RS:3000
   - Open WebUI:  http://B760-PRO-RS:8081
   - Ollama API:  http://B760-PRO-RS:11434
+  - Litellm:     http://B760-PRO-RS:4000
 
 <BR>
 
-## 2.4  既存のDocker Named Volumeからの移行およびPostgreSQL移行の手順
+## 3.4  既存のDocker Named Volumeからの移行およびPostgreSQL移行の手順
 
 <details>
 <summary><b>既存のDocker Named Volumeからの移行およびPostgreSQL移行の手順について（クリックして展開）</b></summary>
@@ -176,12 +330,13 @@ ClickHouseのヘルスチェックは起動直後の60秒間を猶予期間と�
 <BR>
 
 
-# 3. Makefile
+# 4. Makefile
 
-Repositoryのトップで、以下のコマンドをサポート。
+docker compose等のコマンドを簡易化するため、Makefileを利用。
+本環境では、Repositoryのトップで、以下のコマンドをサポート。
 詳細は、[261230_docker_compose_makefile_all_in_one.md](./docs/261230_docker_compose_Makefile/261230_docker_compose_makefile_all_in_one.md)を参照
 
-## 3.1 Makefileがサポートするコマンド
+## 4.1 Makefileがサポートするコマンド
 
 | コマンド | 内容 |
 | --- | --- |
@@ -202,7 +357,7 @@ Repositoryのトップで、以下のコマンドをサポート。
 | `make update-ca` | [プロキシ環境向け] Ollamaコンテナ内の社内ルート証明書を更新して再起動 |
 | `make clean` | コンテナとボリュームを完全削除（確認あり） |
 
-### 3.2 Makefileを用いた、基本的な実行コマンド例
+### 4.2 Makefileを用いた、基本的な実行コマンド例
 
 ```bash
 # コマンド一覧を確認
@@ -225,36 +380,57 @@ make model-status
 make logs S=langfuse-web
 ```
 
+<BR>
+
 ---
 
-# 4. 各コンテナ接続
+# 5. 各コンテナ接続
 
-## 4.1 ollama
+## 5.1 ollama
 
-### 4.1.1 ollama接続
-
-> **ターミナルで、以下のコマンドにより、docker コンテナ内へ**
+以下コマンドで、ollamaコンテナにbashで接続
 
 ```bash
-# ollama内のbashを起動
 docker exec -it ollama bash
 ```
 
+以下のollamaコマンドを実行
+
+<details>
+<summary><b>クリックでコマンド表示</b></summary>
+
+| コマンド | 用途・概要 |
+| --- | --- |
+| `ollama bash ` | bashでollamaのコンテナ接続
+| `ollama run <モデル名> [プロンプト]` | 対話チャットを開始（未取得なら自動DL、文を付けると単発実行） |
+| `ollama pull <モデル名>` | モデルをダウンロード・更新 |
+| `ollama list`（別名 `ls`） | 取得済みモデルの一覧・サイズ・更新日を表示 |
+| `ollama ps` | メモリ（VRAM/RAM）に載っているモデルやGPU/CPU配分を確認 |
+| `ollama stop <モデル名>` | モデルを即座にメモリから解放 |
+| `ollama rm <モデル名>` | モデルを削除（複数指定可） |
+| `ollama show <モデル名>` | アーキテクチャ、コンテキスト長、量子化、ライセンスなどを表示 |
+| `ollama create <名前> -f <ファイル>` | Modelfile などからカスタムモデルを作成 |
+| `ollama cp <元> <先>` | 別名を付けてモデルを複製 |
+| `ollama push <名前>` | [ollama.com](http://ollama.com/) へモデルを公開 |
+| `ollama serve` | APIサーバーを起動（通常はアプリやサービスが自動起動） |
+| `ollama launch <ツール>` | 対応する外部ツールをOllama連携で起動 |
+| `ollama signin` / `signout` | ollama.com へのサインイン／サインアウト |
+| `ollama -v` / `--version` | バージョン表示 |
+| `ollama help` / `-h` | コマンド一覧・ヘルプ表示 |
+
+</details>
+
+## 5.2 ollamaでMakefileからモデルをcreate
+
+[参考_270101_ollama_model.md](docs/270101_ollama_model/270101_ollama_model.md)
+
 <BR>
 
-### 4.1.2 ollamaのモデル導入
+---
 
-> **ollama pull [model]の実行**
+# 6 各バックアップ手順
 
-```bash
-docker exec -it ollama ollama pull [model]
-```
-
-<BR>
-
-# 5. 各バックアップ手順
-
-## 5.1 バックアップ対象
+## 6.1 バックアップ対象
 
 | 対象 | バックアップするもの | 含まれるデータ |
 | --- | --- | --- |
@@ -264,7 +440,7 @@ docker exec -it ollama ollama pull [model]
 
 Langfuseを完全に復元するには、PostgreSQLだけでなくClickHouseとRustFSも一緒にバックアップしてください。`.env`の`NEXTAUTH_SECRET`、`SALT`、`ENCRYPTION_KEY`を失うと、ログインや保存済みデータの復号に影響することがあります。
 
-## 5.2 Ollama・Langfuseのバックアップ
+## 6.2 Ollama・Langfuseのバックアップ
 
 DBやモデルの書き込み中にコピーしないよう、サービスを停止してから、データフォルダーと設定を1つのアーカイブにまとめます。例ではホームディレクトリーに保存しますが、より安全に保管するには、十分な空き容量がある外部ディスク上のパスを`BACKUP_DIR`に指定してください。Ollamaのモデルを含むため、アーカイブは大きくなる場合があります。
 
@@ -291,7 +467,7 @@ docker compose start
 
 アーカイブには`.env`の認証情報・暗号化キーやOpen WebUIのデータも含まれます。アクセス制限された場所に保管し、別のPCや外部媒体へコピーする場合は暗号化してください。復元時は、作成時と同じCompose設定と`.env`を使うのが基本です。
 
-## 5.3 OpenCode設定のバックアップ
+## 6.3 OpenCode設定のバックアップ
 
 OpenCode本体の設定とLangfuse連携設定は、Dockerのデータフォルダーとは別に`~/.config/opencode/`へ保存されます。設定ファイルだけでなく、同じ場所に置いた追加設定もまとめてバックアップします。LangfuseのSecret Keyなどが含まれるため、アクセス権を制限してください。
 
@@ -305,7 +481,7 @@ chmod -R go-rwx "$BACKUP_DIR/opencode"
 
 リポジトリーや個別プロジェクトにOpenCode用の設定・エージェント・コマンドを追加している場合は、それらの`opencode.json`や`.opencode/`も別途バックアップしてください。
 
-## 5.4 復元
+## 6.4 復元
 
 復元先のllm-stackディレクトリーでサービスを停止し、バックアップアーカイブを展開します。既存データを上書きするため、復元前に現在のデータも退避してください。
 
@@ -327,3 +503,5 @@ chmod -R go-rwx "$HOME/.config/opencode"
 ```
 
 復元後はLangfuseのログイン、プロジェクト、トレース、およびOllamaモデルが戻っていることを確認してください。
+
+<BR>

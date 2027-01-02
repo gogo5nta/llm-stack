@@ -214,5 +214,24 @@ services:
       # 認証付きでRedisの応答を確認
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
-      timeout: 10s
+      timeout: 10s  
       retries: 10
+
+  # Langufseと Ollamaの間に立つプロキシサーバーLitellm
+  litellm:
+    image: ghcr.io/berriai/litellm:main-latest
+    container_name: litellm-proxy
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./litellm_config.yml:/app/config.yaml
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-http://langfuse-web:3000}
+    depends_on:
+      - ollama
+      - langfuse-web
